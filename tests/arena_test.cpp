@@ -12,6 +12,12 @@ int main() {
     static_assert(arena::factor(7, false) == 1.5f);
     static_assert(arena::factor(8, false) == 1.5f);
     static_assert(arena::factor(8, true) == 1.f);
+    assert(mapScale::enabled && mapScale::saved);
+    for (int n=2; n<=8; ++n) {
+        assert(arena::factor(n,false,false)==1.f);
+        assert(arena::factor(n,true,false)==1.f);
+        assert(arena::factor(n,false,true)==arena::factor(n,false));
+    }
     static_assert(std::size(arena::extras) == 13);
     static_assert(!arena::findSpawns("unknown"));
     for (const auto& map : arena::extras) {

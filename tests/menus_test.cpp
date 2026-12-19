@@ -13,6 +13,29 @@ int capacity() { return seats; }
 void setCapacity(int n) { seats=n; }
 O currentFront;
 O front() { return currentFront; }
+// FrontEnd moved these references in 1.0.7. The test models the new layout
+// without supplying any offsets directly to the production code.
+constexpr int kUi = 0x3E0, kParty = 0x418, kMembers = 0x50, kHands = 0x60, kTokens = 0x68;
+constexpr int kPlayers = 0xC0, kArena = 0xC8, kFighters = 0xD0, kWeapons = 0xD8;
+constexpr int kSetupCards = 0x38, kTeamLabels = 0x40, kSelectCards = 0x68, kCardRow = 0x70;
+constexpr int kMemberRows = 0x20, kCardBaseScale = 0xE0;
+O setupScreen;
+int lookups = 0;
+bool missingScale = false;
+int offset(O owner, const char* name) {
+    ++lookups;
+    if (!owner) return -1;
+    if (!std::strcmp(name,"cards")) return owner == setupScreen ? kSetupCards : kSelectCards;
+    if (!std::strcmp(name,"baseScale")) return missingScale ? -1 : kCardBaseScale;
+    static constexpr struct { const char* name; int pos; } entries[] = {
+        {"ui",kUi},{"<Party>k__BackingField",kParty},{"roomMembers",kMembers},
+        {"hands",kHands},{"tokens",kTokens},{"players",kPlayers},{"arena",kArena},
+        {"fighters",kFighters},{"weapons",kWeapons},{"teamLabels",kTeamLabels},
+        {"showCards",0x60},{"cardRow",kCardRow},{"rows",kMemberRows}
+    };
+    for (auto entry : entries) if (!std::strcmp(name,entry.name)) return entry.pos;
+    return -1;
+}
 O invoke(O target,const char* method,std::initializer_list<O> args) {
     assert(target);
     if (!std::strcmp(method,"get_Label")) return target;
@@ -30,7 +53,7 @@ void patch(Rva,uint8_t,uint8_t) {}
 void log(const char*,...) {}
 O str(const char*) { return nullptr; }
 
-using Block = std::array<uint64_t,128>;
+using Block = std::array<uint64_t,160>;
 std::array<Block,160> pool{};
 size_t used;
 O allocate() { return pool.at(used++).data(); }
@@ -155,10 +178,11 @@ void checkTeamPages(O fe, O ui, O players, O shown) {
 }
 
 void run() {
-    base=reinterpret_cast<uintptr_t>(parent)-0x2642EB0;
+    base=reinterpret_cast<uintptr_t>(parent)-addr::Transform_get_parent;
     originalSpread=stockSpread;
     O fe=allocate(),ui=allocate(),players=allocate(),members=allocate();
     currentFront=fe;
+    setupScreen=players;
     put(fe,kUi,ui);
     put(ui,kMembers,members);
     put(ui,kPlayers,players);
@@ -175,6 +199,14 @@ void run() {
         populate(screen,kSelectCards,8);
         put(ui,key,screen);
     }
+    missingScale=true;
+    seats=8;
+    menusChanged(fe);
+    assert(!fields.ready && seats==4 && len(obj(ui,kHands))==4 && len(obj(players,kSetupCards))==4);
+    missingScale=false;
+    menusChanged(fe);
+    assert(fields.ready && fields.ui==kUi && fields.party==kParty && fields.cardBaseScale==kCardBaseScale);
+    const int initialLookups=lookups;
     for (int count:{4,2,3,7,8,2,5,6,4,8}) {
         seats=count;
         menusChanged(fe);
@@ -203,6 +235,7 @@ void run() {
     spreadCards(screen,shown,nullptr);
     for (int i:{2,3,5,7}) assert(at<float>(item(cards,i),0x104)==1.f);
     checkTeamPages(fe,ui,players,shown);
+    assert(lookups==initialLookups);
     originalCorner=stockCorner;
     for (int count=1;count<=8;++count) {
         std::array<V2,8> positions{};

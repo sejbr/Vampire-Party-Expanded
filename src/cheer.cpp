@@ -6,21 +6,21 @@ namespace {
 void (*gameUpdate)(O,O);
 cheer::Combo combo;
 bool hostOrLocal(O flow) {
-    O session=obj(obj(flow,0xC8),0x50); // OnlineRoom.Session
-    if(!session) session=obj(obj(flow,0xD8),0x40); // OnlineMatch.Session
+    O session=obj(obj(flow,addr::GameFlow_Online),addr::OnlineRoom_Session); // OnlineRoom.Session
+    if(!session) session=obj(obj(flow,addr::GameFlow_playing),addr::OnlineMatch_session); // OnlineMatch.Session
     O fe=front();
-    return cheer::canTrigger(session!=nullptr,session && fn<bool(*)(O,O)>(0x2B3C9E0)(session,nullptr),
-                             fe && at<bool>(fe,0x1C8),fe && at<bool>(fe,0x1C9));
+    return cheer::canTrigger(session!=nullptr,session && fn<bool(*)(O,O)>(addr::NetSession_get_IsHost)(session,nullptr),
+                             fe && at<bool>(fe,addr::FrontEnd_online),fe && at<bool>(fe,addr::FrontEnd_roomHost));
 }
 bool checkCode(O flow) {
     // Unity Input System reads the focused game's keyboard. No OS keyboard
     // hooks, text capture or per-key messages are needed.
-    const auto focused=fn<bool(*)(O)>(0x25A1D70);
+    const auto focused=fn<bool(*)(O)>(addr::Application_get_isFocused);
     if(!focused(nullptr) || !hostOrLocal(flow)) {combo={};return false;}
-    O keyboard=fn<O(*)(O)>(0x1FE4B50)(nullptr);
+    O keyboard=fn<O(*)(O)>(addr::Keyboard_get_current)(nullptr);
     if(!keyboard) {combo={};return false;}
-    const auto pressed=fn<bool(*)(O,O)>(0x1F3D070);
-    constexpr Rva controls[]={0x1FE5290,0x1FE4C50,0x1FE4F00,0x1FE51D0,0x1FE4AD0,0x1FE4A60};
+    const auto pressed=fn<bool(*)(O,O)>(addr::ButtonControl_get_wasPressedThisFrame);
+    const Rva controls[]={addr::Keyboard_get_upArrowKey,addr::Keyboard_get_downArrowKey,addr::Keyboard_get_leftArrowKey,addr::Keyboard_get_rightArrowKey,addr::Keyboard_get_bKey,addr::Keyboard_get_aKey};
     int current=-1;
     for(int i=0;i<6;++i) {
         O key=fn<O(*)(O,O)>(controls[i])(keyboard,nullptr);
@@ -31,7 +31,7 @@ bool checkCode(O flow) {
     }
     if(current!=-1) return combo.press(cheer::Button(current),GetTickCount64());
     if(combo.cursor) {
-        O any=fn<O(*)(O,O)>(0x1F1C3F0)(keyboard,nullptr);
+        O any=fn<O(*)(O,O)>(addr::Keyboard_get_anyKey)(keyboard,nullptr);
         if(any && pressed(any,nullptr)) combo={};
     }
     return false;
@@ -44,5 +44,5 @@ void updateGame(O flow,O info) {
     tickCelebration();
 }
 }
-void installCheer() {hook(0x2A26440,updateGame,gameUpdate);}
+void installCheer() {hook(addr::GameFlow_Update,updateGame,gameUpdate);}
 }

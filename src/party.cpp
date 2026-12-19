@@ -2,24 +2,24 @@
 
 namespace vp {
 namespace {
-// FrontEnd fields, build 27518159. Sizes here are IL2CPP array element sizes,
+// FrontEnd fields are bound before the first Init hook. Sizes here are IL2CPP array element sizes,
 // not the size of the reference in FrontEnd.
-constexpr int handSet = 0x90, holding = 0xA8, heldBy = 0xB0, menuDevice = 0x110;
-constexpr int slotHands = 0x138, arenaVote = 0x298, party = 0x360;
-constexpr int page = 0x3A8, previousPage = 0x3AC;
+const int& handSet = addr::FrontEnd_handSet, &holding = addr::FrontEnd_holding, &heldBy = addr::FrontEnd_heldBy, &menuDevice = addr::FrontEnd_menuDevice;
+const int& slotHands = addr::FrontEnd_slotHands, &arenaVote = addr::FrontEnd_arenaVote, &party = addr::FrontEnd_Party;
+const int& page = addr::FrontEnd_page, &previousPage = addr::FrontEnd_pageBefore;
 constexpr int partySlots = 0x10, partyTeams = 0x20;
 enum class Kind { value, reference, index };
-struct SeatArray { int offset, stride; Kind kind = Kind::value; };
-constexpr SeatArray seatArrays[] = {
-    {0x88, 8}, {handSet, 1}, {0x98, 1}, {0xA0, 1}, // hand positions, set, overTile, overLocked
-    {holding, 4, Kind::index}, {heldBy, 4, Kind::index}, {0xB8, 4, Kind::index},
-    {0xC0, 1}, {0xC8, 1}, {0xD0, 1},               // fighter, weapon and arena placed
-    {0xD8, 8, Kind::reference},                     // visible cards
-    {menuDevice, 8, Kind::reference}, {0x118, 4}, {0x120, 4, Kind::index},
-    {0x1F8, 12},                                    // Nullable<Vector2> remoteHand
-    {0x230, 1}, {0x238, 8}, {0x240, 4}, {0x248, 1}, // chip state
-    {0x250, 1}, {0x258, 4}, {0x260, 8, Kind::reference}, // previous lock, kind, weapon
-    {0x268, 4}, {0x270, 4}, {0x278, 4},             // animation start times
+struct SeatArray { const int& offset; int stride; Kind kind = Kind::value; };
+const SeatArray seatArrays[] = {
+    {addr::FrontEnd_handPos, 8}, {handSet, 1}, {addr::FrontEnd_overTile, 1}, {addr::FrontEnd_overLocked, 1}, // hand positions, set, overTile, overLocked
+    {holding, 4, Kind::index}, {heldBy, 4, Kind::index}, {addr::FrontEnd_placedTile, 4, Kind::index},
+    {addr::FrontEnd_fighterPlaced, 1}, {addr::FrontEnd_weaponPlaced, 1}, {addr::FrontEnd_arenaPlaced, 1},               // fighter, weapon and arena placed
+    {addr::FrontEnd_cards, 8, Kind::reference},                     // visible cards
+    {menuDevice, 8, Kind::reference}, {addr::FrontEnd_menuHandUsed, 4}, {addr::FrontEnd_menuHover, 4, Kind::index},
+    {addr::FrontEnd_remoteHand, 12},                                    // Nullable<Vector2> remoteHand
+    {addr::FrontEnd_chips, 1}, {addr::FrontEnd_chipPos, 8}, {addr::FrontEnd_chipSize, 4}, {addr::FrontEnd_chipPlaced, 1}, // chip state
+    {addr::FrontEnd_wasLocked, 1}, {addr::FrontEnd_wasKind, 4}, {addr::FrontEnd_wasWeapon, 8, Kind::reference}, // previous lock, kind, weapon
+    {addr::FrontEnd_lockAt, 4}, {addr::FrontEnd_kindAt, 4}, {addr::FrontEnd_weaponAt, 4},             // animation start times
     {arenaVote, 4, Kind::index}
 };
 
@@ -92,50 +92,89 @@ void partyChanged(O fe) {
             for (int i = 0; i < count; ++i)
                 if (item<int>(indices, i) >= count) item<int>(indices, i) = -1;
         }
-        for (int f : {0x13C, 0x144, 0x170}) // scrollHand, listHand, listReleased
+        for (int f : {addr::FrontEnd_scrollHand,
+        addr::FrontEnd_listHand,
+        addr::FrontEnd_listReleased}) // scrollHand, listHand, listReleased
             if (at<int>(fe, f) >= count) at<int>(fe, f) = -1;
     }
-    at<bool>(fe, 0x13A) = true; // menuDirty
+    at<bool>(fe,
+        addr::FrontEnd_menuDirty) = true; // menuDirty
     log("FrontEnd party size %d -> %d", oldCount, count);
 }
 
 void installParty() {
     // Immediate-byte sites verified against the linked FrontEnd methods.
     // Leave page IDs, vanilla mode IDs, and input binding counts alone.
-    constexpr Rva seats[] = {
-        0x2B7A981,                                        // get_Ready: Range
-        0x2B5CA12, 0x2B5CA29, 0x2B5CA40, 0x2B5CBAF, 0x2B5CDE3, // EnterHands
-        0x2B6097D, 0x2B5D251, 0x2B6765D,                 // Hands, FirstLocalMan, MoveHands
-        0x2B50D4F, 0x2B5F414, 0x2B73A57,                 // AnyHandOn, HandHolding, TokenNear
-        0x2B61E05, 0x2B6B2D1,                            // HoveredHere, RandomButton
-        0x2B5F77E, 0x2B5F885, 0x2B545D5,                 // HandIndex and ClearMenuHands
-        0x2B63686, 0x2B63780, 0x2B6384C,                 // KeepMenuHands
-        0x2B6EF1F, 0x2B6F5B3, 0x2B664B3,                 // SpawnHand, SyncRemoteMenuHands, MenuHands
-        0x2B5A2DC, 0x2B6A047, 0x2B60E79, 0x2B53135,      // draw, place, hide, card hit tests
-        0x2B6D2F6, 0x2B6D30D, 0x2B6D324,                 // ResetSlots
-        0x2B5CF45, 0x2B61B78, 0x2B53D70, 0x2B53F17,      // EnterSelect, HoverTiles and Cards
-        0x2B542E0, 0x2B54378, 0x2B543E9, 0x2B76A53,      // Chips, VotedArena
-        0x2B722CA, 0x2B711A8, 0x2B708F6, 0x2B70F1F,      // TickSelect, TickIcons, TickChips
-        0x2B6CA81, 0x2B5B8B7,                            // Refresh, DrawPlayerPage
-        0x2B6E537, 0x2B6E54E, 0x2B6E565,                 // ShowFighterSelect
-        0x2B5DCA5, 0x2B5E23D, 0x2B6CC78,                 // Go, ReleaseDevices
+    const Rva seats[] = {
+        addr::FrontEnd_get_Ready_site1,
+        addr::FrontEnd_EnterHands_site1,
+        addr::FrontEnd_EnterHands_site2,
+        addr::FrontEnd_EnterHands_site3,
+        addr::FrontEnd_EnterHands_site4,
+        addr::FrontEnd_EnterHands_site5,
+        addr::FrontEnd_Hands_site1,
+        addr::FrontEnd_FirstLocalMan_site1,
+        addr::FrontEnd_MoveHands_site1,
+        addr::FrontEnd_AnyHandOn_site1,
+        addr::FrontEnd_HandHolding_site1,
+        addr::FrontEnd_TokenNear_site1,
+        addr::FrontEnd_HoveredHere_site1,
+        addr::FrontEnd_RandomButton_site1,
+        addr::FrontEnd_HandIndex_site1,
+        addr::FrontEnd_HandIndex_site2,
+        addr::FrontEnd_ClearMenuHands_site1,
+        addr::FrontEnd_KeepMenuHands_site1,
+        addr::FrontEnd_KeepMenuHands_site2,
+        addr::FrontEnd_KeepMenuHands_site3,
+        addr::FrontEnd_SpawnHand_site1,
+        addr::FrontEnd_SyncRemoteMenuHands_site1,
+        addr::FrontEnd_MenuHands_site1,
+        addr::FrontEnd_DrawMenuHands_site1,
+        addr::FrontEnd_PlaceMenuHands_site1,
+        addr::FrontEnd_HideHands_site1,
+        addr::FrontEnd_CardAt_site1,
+        addr::FrontEnd_ResetSlots_site1,
+        addr::FrontEnd_ResetSlots_site2,
+        addr::FrontEnd_ResetSlots_site3,
+        addr::FrontEnd_EnterSelect_site1,
+        addr::FrontEnd_HoverTiles_site1,
+        addr::FrontEnd_Cards_site1,
+        addr::FrontEnd_Cards_site2,
+        addr::FrontEnd_Chips_site1,
+        addr::FrontEnd_Chips_site2,
+        addr::FrontEnd_Chips_site3,
+        addr::FrontEnd_VotedArena_site1,
+        addr::FrontEnd_TickSelect_site1,
+        addr::FrontEnd_TickIcons_site1,
+        addr::FrontEnd_TickChips_site1,
+        addr::FrontEnd_TickChips_site2,
+        addr::FrontEnd_Refresh_site1,
+        addr::FrontEnd_DrawPlayerPage_site1,
+        addr::FrontEnd_ShowFighterSelect_site1,
+        addr::FrontEnd_ShowFighterSelect_site2,
+        addr::FrontEnd_ShowFighterSelect_site3,
+        addr::FrontEnd_Go_site1,
+        addr::FrontEnd_Go_site2,
+        addr::FrontEnd_ReleaseDevices_site1,
         // Continue is a separate target immediately after the final seat.
-        0x2B5BBC4, 0x2B5470C, 0x2B6558D                  // DrawPlayerPage, Click, MenuGrabAt
+        addr::FrontEnd_DrawPlayerPage_site3,
+        addr::FrontEnd_Click_site1,
+        addr::FrontEnd_MenuGrabAt_site1
     };
     for (Rva r : seats) limitByte(r, 4);
-    limitByte(0x2B6CF80, 3, -1); // RemoteHands permits tokens 0..capacity-1
+    limitByte(addr::FrontEnd_RemoteHands_site1, 3, -1); // RemoteHands permits tokens 0..capacity-1
     // These are maximum disabled-seat counts. Preserve the existing
     // minimum of two fighters and the original survival-mode adjustment.
-    limitByte(0x2B7A7E6, 2, -2); // get_PlayersReady
-    limitByte(0x2B5BB89, 2, -2); // DrawPlayerPage's inlined readiness check
-    hook(0x2B6D250, onReset, resetSlots);
-    hook(0x2B6E520, onShowFighters, showFighterSelect);
-    hook(0x2B63650, onKeepHands, keepMenuHands);
+    limitByte(addr::FrontEnd_get_PlayersReady_site1, 2, -2); // get_PlayersReady
+    limitByte(addr::FrontEnd_DrawPlayerPage_site2, 2, -2); // DrawPlayerPage's inlined readiness check
+    hook(addr::FrontEnd_ResetSlots, onReset, resetSlots);
+    hook(addr::FrontEnd_ShowFighterSelect, onShowFighters, showFighterSelect);
+    hook(addr::FrontEnd_KeepMenuHands, onKeepHands, keepMenuHands);
     // Keep the native Teams button, host authority and FillCpus behavior.
-    hook(0x2B8E800, teamForSeat, originalTeam);
+    hook(addr::PartyConfig_TeamOf, teamForSeat, originalTeam);
     // MatchSim..ctor checks setup.teams, the roster size and survival.
     // Reject counts below two. The existing survival guard stays in place.
-    patch(0x2AD7CED,4,2);
-    patch(0x2AD7CEE,0x75,0x7C);
+    patch(addr::MatchSim_ctor_site2,4,2);
+    patch(addr::MatchSim_ctor_site3,0x75,0x7C);
 }
 } // namespace vp

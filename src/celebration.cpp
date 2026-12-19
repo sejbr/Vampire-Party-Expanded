@@ -407,6 +407,18 @@ bool loadGuest(Graphics& g,HMODULE self,HRSRC id) {
     return true;
 }
 
+// A local portrait can stay beside the music through public plugin updates.
+bool localPortrait(Graphics& g) {
+    wchar_t path[MAX_PATH]{};
+    DWORD n=GetModuleFileNameW(nullptr,path,MAX_PATH);
+    if(!n || n>=MAX_PATH || !PathRemoveFileSpecW(path) ||
+       !PathAppendW(path,L"PartyExpanded-Haru.png") || !PathFileExistsW(path)) return false;
+    Bitmap source(path);
+    if(source.GetLastStatus()!=Ok || !source.GetWidth() || !source.GetHeight()) return false;
+    sticker(g,source);
+    return true;
+}
+
 bool loadArt(HMODULE self) {
     egg.art=new Bitmap(260,435,PixelFormat32bppPARGB);
     egg.title=new Bitmap(1480,560,PixelFormat32bppPARGB);
@@ -415,12 +427,11 @@ bool loadArt(HMODULE self) {
     a.Clear(Ink(0,0,0,0));
     b.Clear(Ink(0,0,0,0));
     HRSRC id=FindResourceW(self,MAKEINTRESOURCEW(721),MAKEINTRESOURCEW(10));
-    if(id) {
-        if(!loadGuest(a,self,id)) return false;
-    } else trophy(a);
+    const bool portrait=localPortrait(a) || (id && loadGuest(a,self,id));
+    if(!portrait) trophy(a);
     b.SetSmoothingMode(SmoothingModeAntiAlias);
     b.ScaleTransform(2,2);
-    ribbon(b,id!=nullptr);
+    ribbon(b,portrait);
     return a.GetLastStatus()==Ok && b.GetLastStatus()==Ok;
 }
 

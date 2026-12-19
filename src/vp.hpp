@@ -11,6 +11,22 @@
 namespace vp {
 using O = void*;
 using Rva = uint32_t;
+// Production starts unbound. Standalone tests use distinct synthetic method
+// IDs and fixture layouts so no installed copy of the game is needed.
+namespace addr {
+inline bool hasRoomPing{};
+inline uint8_t nativeProtocol=11;
+#ifdef VP_UNIT_TEST
+#define VP_BIND(id, expression) inline constexpr Rva id = __LINE__ * 8;
+#define VP_OFFSET(id, fixture, expression) inline constexpr int id = fixture;
+#else
+#define VP_BIND(id, expression) inline Rva id{};
+#define VP_OFFSET(id, fixture, expression) inline int id{};
+#endif
+#include "targets.hpp"
+#undef VP_OFFSET
+#undef VP_BIND
+}
 struct V2 {float x,y;};
 struct V3 {float x,y,z;};
 struct Color {float r,g,b,a;};
@@ -49,6 +65,11 @@ int preference(); // saved local preference
 void setCapacity(int n); // main thread, updates limitByte sites then refreshes party and UI
 void setPreference(int n); // persists and calls setCapacity
 void setTeamSplit(int first);
+namespace mapScale {
+// A guest temporarily follows the host without changing the local preference.
+inline bool saved=true, enabled=true;
+}
+void setMapScaling(bool enabled);
 void installCheer();
 void showCelebration();
 void tickCelebration();

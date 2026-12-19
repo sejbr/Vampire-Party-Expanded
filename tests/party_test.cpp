@@ -31,12 +31,16 @@ O construct(O){
 }
 O newArray(O existing,int n){return arr(n,at<int>(existing,0));}
 int test(){
- O fe=calloc(1,0x420),cfg=calloc(1,0x28);
+ O fe=calloc(1,0x4D0),cfg=calloc(1,0x28);
+ // Resizing seat arrays must leave the new public-room controls untouched.
+ at<bool>(fe,0x175)=true; // hostPublic
+ put(fe,0x278,cfg); // browser results
  put(fe,party,cfg);
  O s=arr(4,8);
  put(cfg,partySlots,s);
  for(int i=0;i<4;i++)setItem(s,i,construct(nullptr));
  for(auto spec:seatArrays){
+  assert(!obj(fe,spec.offset));
   O a=arr(4,spec.stride);
   if(spec.kind==Kind::index)for(int j=0;j<4;j++)item<int>(a,j)=-1;
   put(fe,spec.offset,a);
@@ -49,6 +53,8 @@ int test(){
  for(int k: {4,8,2,5,3,7,6,8,4,3,2,8,2}){
   current=k;
   partyChanged(fe);
+  assert(at<bool>(fe,0x175) && obj(fe,0x278)==cfg);
+  assert(at<int>(fe,previousPage)==1 && at<int>(fe,page)==2);
   O slots=obj(cfg,partySlots);
   assert(len(slots)==k && item(slots,0)==first);
   assert(at<bool>(cfg,partyTeams)==initial);

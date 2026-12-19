@@ -47,7 +47,7 @@ void initRoom(O room, O) {
     put(room, roomSlots, slots);
 }
 
-Bytes packet(int count, int split = 0, bool teamsEnabled = false) {
+Bytes packet(int count, int split = 0, bool teamsEnabled = false, bool isPublic = false) {
     Bytes b{uint8_t(0x80 | (split << 4) | count), 0};
     auto addText = [&](const char* s) {
         if (!s) { b.push_back(0); return; }
@@ -72,6 +72,7 @@ Bytes packet(int count, int split = 0, bool teamsEnabled = false) {
         addText("Weapon");
         b.insert(b.end(), {0, 15, 0});
     }
+    if (isPublic) b.push_back(1);
     return b;
 }
 
@@ -84,7 +85,7 @@ void checkFormat(int n) {
     assert(!announcedCapacity(b.data(), b.size()));
     b[0] = uint8_t(0x40 + n); // protocol 110
     assert(!announcedCapacity(b.data(), b.size()));
-    b[0] = 0xF9;
+    b[0] = 0xF1;
     assert(!announcedCapacity(b.data(), b.size()));
     b[0] = uint8_t(0x80 + n);
     b[6] = 0xFF; // invalid room code length
@@ -92,16 +93,25 @@ void checkFormat(int n) {
     b[6] = 0;
     b.push_back(0);
     assert(!announcedCapacity(b.data(), b.size()));
+    b.back() = 1;
+    assert(announcedCapacity(b.data(), b.size()) == n);
+    b.back() = 2;
+    assert(!announcedCapacity(b.data(), b.size()));
+    b.back() = 1;
+    b.push_back(1);
+    assert(!announcedCapacity(b.data(), b.size()));
 }
 
 void checkCodec(int n) {
     setCapacity(n);
-    assert(protocol == 111);
+    assert(protocol == 112);
     writeRoom = [](O bytes, O) { return bytes; };
     readRoom = [](O bytes, O) { return bytes; };
-    for (bool enabled : {false, true}) {
+    for (bool scaling : {false,true}) for (bool isPublic : {false, true}) for (bool enabled : {false, true}) {
         for (int desired = 0; desired <= 7; ++desired) {
-            auto wire = packet(n, desired, enabled);
+            auto wire = packet(n, desired, enabled, isPublic);
+            if(!scaling) wire[0]+=7;
+            mapScale::enabled=scaling;
             Bytes data(0x20 + wire.size());
             O buffer = data.data();
             at<int>(buffer, 0x18) = int(wire.size());
@@ -114,10 +124,12 @@ void checkCodec(int n) {
             // that the native copy retains all fields including teamsEnabled.
             const int host = (desired + 1) % 8;
             team::requested = host;
+            mapScale::enabled=!scaling;
             O copy = onReadRoom(buffer, nullptr);
             assert(copy && copy != buffer && item<uint8_t>(copy, 0) == 4);
             assert(std::memcmp(&item<uint8_t>(copy, 1), wire.data() + 1, wire.size() - 1) == 0);
             assert(team::requested == host && item<uint8_t>(buffer, 0) == wire[0]);
+            assert(mapScale::enabled==!scaling);
             setCapacity(n == 2 ? 3 : 2);
             assert(!onReadRoom(buffer, nullptr));
             setCapacity(n);
@@ -164,9 +176,11 @@ void checkSeats(int n) {
 
 uint64_t localPeer(O, O) { return 9; }
 int applied;
-void checkGuest(int n) {
+void checkGuest(int n, bool scaling) {
+    mapScale::saved=mapScale::enabled=!scaling;
     team::requested = team::saved = 3;
     auto b = packet(n, 7, true);
+    if(!scaling) b[0]+=7;
     Bytes buffer(b.size() + 0x20, 0);
     std::memcpy(buffer.data() + 0x20, b.data(), b.size());
     at<int>(buffer.data(), 0x18) = int(b.size());
@@ -175,9 +189,9 @@ void checkGuest(int n) {
     for (int i = 0; i < n; ++i)
         item<Member>(members.data(), i) = {i == n - 1 ? 9u : unsigned(i + 1), i, 1};
     Message msg{members.data(), buffer.data()};
-    base = uintptr_t(&localPeer) - 0x2B3CBC0;
+    base = uintptr_t(&localPeer) - addr::NetSession_get_LocalPeer;
     applyRoom = [](O, Message*, O) { ++applied; };
-    leave = [](O, O, O) {};
+    exitRoom = [](O, O, bool, O) {};
     applied = 0;
     setCapacity(n == 2 ? 3 : 2);
     auto receive = [&]() { onApplyRoom(session.data(), &msg, nullptr); };
@@ -194,13 +208,15 @@ void checkGuest(int n) {
     receive();
     assert(!applied && team::requested == 3);
     failResize = false;
+    assert(mapScale::enabled==!scaling);
     receive();
     assert(applied == 1 && capacity() == n);
+    assert(mapScale::enabled==scaling && mapScale::saved==!scaling);
     assert(team::requested == 7 && team::split(n) == n - 1);
     put(session.data(), sessionState, buffer.data());
     // The host can change the split after joining, including back to Auto.
     for (int desired = 6; desired >= 0; --desired) {
-        buffer[0x20] = uint8_t(0x80 | (desired << 4) | n);
+        buffer[0x20] = uint8_t(0x80 | (desired << 4) | (n+(scaling?0:7)));
         receive();
         assert(applied == 8 - desired && team::requested == desired);
         assert(team::split(n) == (desired ? std::min(n - 1, desired) : (n + 1) / 2));
@@ -218,8 +234,9 @@ void checkGuest(int n) {
     receive();
     assert(applied == 8 && team::requested == 0);
     setCapacity(n);
-    onLeave(nullptr, nullptr, nullptr);
+    onExitRoom(nullptr, nullptr, false, nullptr);
     assert(capacity() == preference());
+    assert(mapScale::enabled==!scaling && mapScale::saved==!scaling);
     assert(team::requested == 3 && team::saved == 3);
 }
 }
@@ -229,7 +246,8 @@ int main() {
         vp::checkFormat(n);
         vp::checkCodec(n);
         vp::checkSeats(n);
-        vp::checkGuest(n);
+        vp::checkGuest(n,true);
+        vp::checkGuest(n,false);
     }
-    puts("Room formats, team splits, guest capacity, member reservations and leave passed for 2..8");
+    puts("Public and private room formats, team splits, guest capacity, member reservations and leave passed for 2..8");
 }

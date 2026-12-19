@@ -1,5 +1,6 @@
 #include "teams.hpp"
 #include "release.hpp"
+#include "bindings.hpp"
 #include <windows.h>
 #include <MinHook.h>
 #include <filesystem>
@@ -101,8 +102,9 @@ void onDestroy(O fe,O method) {
     destroy(fe,method);
 }
 void configure() {
-    hook(0x2B61E40,onInit,init);
-    hook(0x2B67A50,onDestroy,destroy);
+    bindGame(base, directory/L"VampireParty_Data/il2cpp_data/Metadata/global-metadata.dat");
+    hook(addr::FrontEnd_Init,onInit,init);
+    hook(addr::FrontEnd_OnDestroy,onDestroy,destroy);
     installParty();
     installNetwork();
     installSteam();
@@ -195,6 +197,12 @@ void setTeamSplit(int first) {
                                    (directory/L"PartyExpanded.ini").c_str()))
         log("Could not save team split, keeping current session preference");
 }
+void setMapScaling(bool enabled) {
+    mapScale::saved=mapScale::enabled=enabled;
+    if(!WritePrivateProfileStringW(L"Party",L"MapScaling",enabled?L"1":L"0",
+                                   (directory/L"PartyExpanded.ini").c_str()))
+        log("Could not save map scaling preference");
+}
 
 #ifndef VP_VERIFY
 DWORD WINAPI start(LPVOID) {
@@ -212,6 +220,9 @@ DWORD WINAPI start(LPVOID) {
         seats=saved;
         const int chosen=int(GetPrivateProfileIntW(L"Party",L"TeamSplit",0,(directory/L"PartyExpanded.ini").c_str()));
         team::requested=team::saved=(chosen>0 && chosen<seats)?chosen:0;
+        mapScale::enabled=mapScale::saved=GetPrivateProfileIntW(
+            L"Party",L"MapScaling",1,(directory/L"PartyExpanded.ini").c_str())!=0;
+        log("Map scaling %s",mapScale::saved?"on":"off");
         for(int tries=0;tries<3000 && !base;++tries) {
             base=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"GameAssembly.dll"));
             if(!base) Sleep(5);

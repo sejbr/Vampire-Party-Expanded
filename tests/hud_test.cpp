@@ -10,6 +10,20 @@ int seats=8;
 int countClones=0;
 O currentFront;
 O front(){return currentFront;}
+O fighterViewType,ghostViewType;
+O klass(const char* assembly,const char* ns,const char* type){
+ assert(!std::strcmp(assembly,"VampireParty.Gameplay.dll"));
+ assert(!std::strcmp(ns,"VampireParty.Gameplay.Match"));
+ if(!std::strcmp(type,"FighterView")) return fighterViewType;
+ assert(!std::strcmp(type,"GhostView"));
+ return ghostViewType;
+}
+constexpr int stageLabels=0x98;
+O field(O instance,const char* name){
+ if(!std::strcmp(name,"labels"))return obj(instance,stageLabels);
+ assert(!std::strcmp(name,"<Party>k__BackingField") && instance==front());
+ return obj(instance,0x418);
+}
 O str(const char* value){return const_cast<char*>(value);}
 O block(int n=0,int bytes=1024){ O p=std::calloc(1,bytes); at<int>(p,0x18)=n; return p; }
 O newArray(O o,int n){return o?block(n):nullptr;}
@@ -111,8 +125,9 @@ void checkResults(O hud,O sim,O){
 }
 void testTeams(O hud,O sim){
  O ui=obj(hud,hudUi),screen=obj(ui,results),board=obj(ui,tally),entries=block(),items=block(8);
- O type=block(),statics=block(),f=block();
- put(type,0xB8,statics);
+ O statics=block(),f=block();
+ fighterViewType=block();
+ put(fighterViewType,0xB8,statics);
  put(hud,boundSim,sim);put(hud,0xD8,entries);put(entries,0x10,items);put(screen,0x38,block());
  at<bool>(sim,teamMode)=at<bool>(board,0xC8)=at<bool>(statics,0x10)=true;
  hudTeamOf=[](O,int,O){return -1;};
@@ -133,7 +148,6 @@ void testTeams(O hud,O sim){
   team::currentCombatPlayers=n;
   for(int cut=1;cut<n;++cut){
    team::requested=cut;
-   base=uintptr_t(&type)-0x38EE570;
    onBind(hud,sim,nullptr);
    O rows=obj(screen,resultRows);
    float start=-at<V2>(rows,0x70).y;
@@ -163,7 +177,7 @@ void testTeams(O hud,O sim){
    }
    const bool podium=n==4 && cut==2;
    const int closed=stageClosed;
-   base=uintptr_t(mockClose)-0x2B83940;
+   base=uintptr_t(mockClose)-addr::MatchHud_CloseStage;
    assert(onShowStage(hud,sim,nullptr)==podium);
    assert(stageClosed==closed+int(!podium));
    assert(at<bool>(obj(screen,stageLabels),0x20)==podium);
@@ -177,13 +191,12 @@ void testTeams(O hud,O sim){
   }
  }
  // Returning to a menu disables FighterView.Teams before the next StartRound.
- base=uintptr_t(&type)-0x38EE570;
  at<bool>(statics,0x10)=false;
  assert(onPlayer(nullptr,6,1,nullptr).edge.r==1);
  team::requested=1;
- currentFront=block();
+ currentFront=block(0,0x500);
  O config=block(),slots=block(8);
- put(currentFront,0x360,config);put(config,0x10,slots);at<bool>(config,0x20)=true;
+ put(currentFront,0x418,config);put(config,0x10,slots);at<bool>(config,0x20)=true;
  for(int i:{1,4,7})setItem(slots,i,block());
  posePreview=[](O model,int slot,O){previewSlot=slot;return model;};
  for(int i:{1,4,7}){
@@ -244,9 +257,9 @@ void test(){
   assert(onSlotFill(nullptr,i,nullptr).a==float(i>3));
  }
  ghostInit=[](O){};
- O type=block(), statics=block(),pal=block(4);
- base=uintptr_t(&type)-0x38F4D40;
- put(type,0xB8,statics);put(statics,0x10,pal);
+ O statics=block(),pal=block(4);
+ ghostViewType=block();
+ put(ghostViewType,0xB8,statics);put(statics,0x10,pal);
  for(int i=0;i<4;i++){setItem(pal,i,block(6));item<int>(item(pal,i),4)=i+3;}
  onGhostInit(nullptr);
  O grown=obj(statics,0x10);assert(len(grown)==8);

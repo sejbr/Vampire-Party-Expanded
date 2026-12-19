@@ -42,7 +42,7 @@ V2 randomSpawn(O sim, float margin, O method) {
     const float factor = stageFactor(sim);
     // RandomArenaPoint already uses the enlarged ArenaCollision. Only the
     // custom rectangle/circle path reads unscaled SpawnerSettings.
-    if (factor == 1.f || !fn<bool (*)(O, O)>(0x2AD8520)(sim, nullptr))
+    if (factor == 1.f || !fn<bool (*)(O, O)>(addr::MatchSim_get_CustomSpawnArea)(sim, nullptr))
         return randomSpawnOriginal(sim, margin, method);
     const V2 point = randomSpawnOriginal(sim, margin / factor, method);
     return {point.x * factor, point.y * factor};
@@ -158,20 +158,20 @@ bool step(O penguin, O sim, O body, O method) {
 } // namespace
 
 void installStageProps() {
-    hook(0x2ACC350, readPlaced, readPlacedOriginal);
-    hook(0x2A83CE0, blocker, blockerOriginal);
-    hook(0x2ACC120, randomSpawn, randomSpawnOriginal);
-    hook(0x2A52B00, line, lineOriginal);
-    hook(0x2A466C0, generatorRules, generatorOriginal);
-    hook(0x2A423B0, driftRules, driftOriginal);
-    hook(0x2A45B20, milkRules, milkOriginal);
-    hook(0x2A4EC80, milkReturn, milkReturnOriginal);
-    hook(0x2A67470, halfX, halfXOriginal);
-    hook(0x2AD5C80, wrapBody, wrapBodyOriginal);
-    hook(0x2AD5E60, wrapped, wrappedOriginal);
-    hook(0x2ACE0B0, sameLap, sameLapOriginal);
-    hook(0x2A4A950, ring, ringOriginal);
-    hook(0x2A48F70, spawned, spawnedOriginal);
-    hook(0x2A49370, step, stepOriginal);
+    hook(addr::MatchSim_ReadPlacedObjects, readPlaced, readPlacedOriginal);
+    hook(addr::Blocker_ctor, blocker, blockerOriginal);
+    hook(addr::MatchSim_RandomSpawnPoint, randomSpawn, randomSpawnOriginal);
+    hook(addr::TrainTrack_Line_ctor, line, lineOriginal);
+    hook(addr::ObjectsGenerator_CreateRules, generatorRules, generatorOriginal);
+    hook(addr::GroundDrift_CreateRules, driftRules, driftOriginal);
+    hook(addr::MilkCurrent_CreateRules, milkRules, milkOriginal);
+    hook(addr::MilkCurrent_Rules_Respawn, milkReturn, milkReturnOriginal);
+    hook(addr::ArenaWrap_HalfXAt, halfX, halfXOriginal);
+    hook(addr::MatchSim_WrapX, wrapBody, wrapBodyOriginal);
+    hook(addr::MatchSim_WrappedX, wrapped, wrappedOriginal);
+    hook(addr::MatchSim_SameLap, sameLap, sameLapOriginal);
+    hook(addr::PenguinBehaviour_get_RingHalf, ring, ringOriginal);
+    hook(addr::PenguinBehaviour_Spawned, spawned, spawnedOriginal);
+    hook(addr::PenguinBehaviour_Step, step, stepOriginal);
 }
 } // namespace vp

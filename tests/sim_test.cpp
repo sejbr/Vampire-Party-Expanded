@@ -19,17 +19,17 @@ int fakeTotal(O sim, int slot, O) {
  return 1 << slot; // unique sum for every set of members
 }
 void registerHook(Rva r,O detour,O* original){
- if(r==0x2AD2ED0) {
+ if(r==addr::MatchSim_TeamTotal) {
    assert(detour==(O)&teamTotal);
    *original=(O)&fakeTeamTotal;
    return;
  }
- assert(r==0x2AD0570&&detour==(O)&startRound); *original=(O)&fakeStart;
+ assert(r==addr::MatchSim_StartRound&&detour==(O)&startRound); *original=(O)&fakeStart;
 }
 void patch(Rva r,uint8_t old,uint8_t next){
  if(old==0x8B && next==0x8A) { ++sideLoads; return; }
  if(old==0x10 && next==team::sideByte) { ++sideOffsets; return; }
- assert((r==0x2AD6476 && old==4 && next==8)||(r==0x2AB947F && old==5 && next==9));
+ assert((r==addr::MatchSim_ctor_site1 && old==4 && next==8)||(r==addr::MatchSim_AddObject_site1 && old==5 && next==9));
 }
 void exercise(int n, int mode, int requested=-1) {
  alignas(16) char sim[1024]{},setup[256]{},fighters[256]{},full[256]{};
@@ -53,7 +53,7 @@ void exercise(int n, int mode, int requested=-1) {
  put(sim,0x270,stock);
  copies=starts=0;
  for (int i=1;i<=4;++i) {
-   base=(uintptr_t)&fakeClone - 0x26078E0;
+   base=(uintptr_t)&fakeClone - addr::Object_InstantiateCopy;
    startRound(sim,i,nullptr);
    const bool teams=requested>=0 && mode==0 && n>=2;
    assert(team::combatPlayers()==(teams?n:0));
@@ -71,7 +71,7 @@ void exercise(int n, int mode, int requested=-1) {
      } else assert(at<uint8_t>(bodies[j],0x15)==0xAB);
    }
    if(teams) {
-     base=(uintptr_t)&fakeTotal - 0x2AD42F0;
+     base=(uintptr_t)&fakeTotal - addr::MatchSim_Total;
      assert(teamTotal(sim,0,nullptr)==(1<<split)-1);
      assert(teamTotal(sim,1,nullptr)==(1<<n)-(1<<split));
      assert(teamTotal(sim,2,nullptr)==0);
@@ -97,8 +97,8 @@ void exercise(int n, int mode, int requested=-1) {
 }
 int main(){
  using namespace vp;
- base=(uintptr_t)&fakeClone - 0x26078E0;
- assert((O)&fakeClone==(O)fn<O (*)(O,O)>(0x26078E0));
+ base=(uintptr_t)&fakeClone - addr::Object_InstantiateCopy;
+ assert((O)&fakeClone==(O)fn<O (*)(O,O)>(addr::Object_InstantiateCopy));
  put(stock,0x10,stock);
  put(stock,0x30,stockArray);
  at<int>(stockArray,0x18)=4;

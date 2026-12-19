@@ -6,8 +6,8 @@
 namespace vp::arena {
 
 // MatchSetup.fighters is the filtered roster. It excludes empty seats and the guest.
-constexpr float factor(int fighters, bool lobby) {
-    return lobby || fighters <= 4 ? 1.f : fighters == 5 ? 1.25f : 1.5f;
+constexpr float factor(int fighters, bool lobby, bool scaling=true) {
+    return !scaling || lobby || fighters <= 4 ? 1.f : fighters == 5 ? 1.25f : 1.5f;
 }
 
 constexpr V3 stretch(V3 p, float k) {
@@ -42,7 +42,7 @@ struct Extras {
 };
 
 // New positions, in arena-local metres before horizontal scaling. Checked against
-// the walkable triangles and navigation cells of all 12 maps in build 27518159.
+// the walkable triangles and navigation cells of all 12 maps in build 27531002.
 // Y is floor elevation. Fighter.ResetForRound projects the final point to the floor.
 inline constexpr Extras extras[] = {
     {"arena.plain", {{{-9,0,0},90}, {{9,0,0},270}, {{0,0,-9},0}, {{0,0,9},180}}},

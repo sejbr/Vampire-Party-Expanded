@@ -4,15 +4,15 @@ namespace vp {
 void installStageProps();
 
 namespace {
-// Build 27518159. MatchSim builds collision, spawn data, blockers and the camera
+// Build 27531002. MatchSim builds collision, spawn data, blockers and the camera
 // synchronously before it starts round one. Neither the room limit nor the
 // optional guest should influence the scale of these per-match objects.
-constexpr int SimSetup = 0x140;
-constexpr int SimArenaDef = 0x208;
-constexpr int SetupFighters = 0x18;
-constexpr int SetupLobby = 0x40;
-constexpr int ControllerSim = 0x128;
-constexpr int ControllerArena = 0x168;
+const int& SimSetup = addr::MatchSim_setup;
+const int& SimArenaDef = addr::MatchSim_ArenaDef;
+const int& SetupFighters = addr::MatchSetup_fighters;
+const int& SetupLobby = addr::MatchSetup_lobby;
+const int& ControllerSim = addr::MatchController_sim;
+const int& ControllerArena = addr::MatchController_arenaInstance;
 thread_local O buildingSetup = nullptr;
 thread_local O buildingController = nullptr;
 
@@ -26,7 +26,7 @@ struct Scope {
 float scaleForSetup(O setup) {
     if (!setup) return 1.f;
     // Bazaar shop interaction points are independent of arena geometry.
-    return arena::factor(len(obj(setup, SetupFighters)), at<bool>(setup, SetupLobby));
+    return arena::factor(len(obj(setup, SetupFighters)), at<bool>(setup, SetupLobby),mapScale::enabled);
 }
 } // namespace
 
@@ -53,7 +53,7 @@ void createCollision(O collision, O definition, O method) {
     auto live = obj(list, 0x10);
     const int count = len(fixed);
     if (!list || count != len(list) || count > len(live)) {
-        log("Arena collision storage did not match build 27518159");
+        log("Arena collision storage did not match build 27531002");
         return;
     }
     for (int i = 0; i < count; ++i) {
@@ -153,10 +153,10 @@ void mark(O root, O method) {
     if (root && root == obj(buildingController, ControllerArena)) {
         const float k = stageFactor(obj(buildingController, ControllerSim));
         if (k != 1.f) {
-            O tr = fn<O (*)(O, O)>(0x26017A0)(root, nullptr);
+            O tr = fn<O (*)(O, O)>(addr::GameObject_get_transform)(root, nullptr);
             if (tr) {
-                const V3 authored = fn<V3 (*)(O, O)>(0x26452E0)(tr, nullptr);
-                fn<void (*)(O, V3, O)>(0x2645ED0)(tr, arena::stretch(authored, k), nullptr);
+                const V3 authored = fn<V3 (*)(O, O)>(addr::Transform_get_localScale)(tr, nullptr);
+                fn<void (*)(O, V3, O)>(addr::Transform_set_localScale)(tr, arena::stretch(authored, k), nullptr);
             }
         }
     }
@@ -165,13 +165,13 @@ void mark(O root, O method) {
 } // namespace
 
 void installArena() {
-    hook(0x2AD61B0, createSim, originalSim);
-    hook(0x2A808B0, createCollision, originalCollision);
-    hook(0x2A665B0, spawns, originalSpawns);
-    hook(0x2AAF260, readStage, originalReadStage);
-    hook(0x2ACCAF0, relaunch, originalRelaunch);
-    hook(0x2AB14A0, begin, originalBegin);
-    hook(0x2AFE3D0, mark, originalMark);
+    hook(addr::MatchSim_ctor, createSim, originalSim);
+    hook(addr::ArenaCollision_ctor, createCollision, originalCollision);
+    hook(addr::ArenaDef_Spawns, spawns, originalSpawns);
+    hook(addr::MatchCamera_ReadStage, readStage, originalReadStage);
+    hook(addr::MatchSim_Relaunch, relaunch, originalRelaunch);
+    hook(addr::MatchController_Begin, begin, originalBegin);
+    hook(addr::StageRendering_Mark, mark, originalMark);
     installStageProps();
 }
 } // namespace vp

@@ -1,4 +1,5 @@
 #pragma once
+#include "version.h"
 #include <array>
 #include <charconv>
 #include <cstdint>
@@ -10,9 +11,9 @@
 #include <string_view>
 
 namespace vp::release {
-constexpr char modVersion[]="1.1.1";
-constexpr char testedVersion[]="1.0.6";
-constexpr uint64_t testedBuild=27518159;
+constexpr char modVersion[]=VP_MOD_VERSION;
+constexpr char testedVersion[]="1.0.8";
+constexpr uint64_t testedBuild=27533913;
 using Version=std::array<uint32_t,4>;
 
 // Compare numeric components, including multi-digit patches and optional revisions.

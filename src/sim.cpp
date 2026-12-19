@@ -2,16 +2,16 @@
 
 namespace vp {
 namespace {
-// MatchSim and MatchSetup offsets for Steam build 27518159.
-constexpr int kSetup = 0x140;
-constexpr int kSetupFighters = 0x18;
-constexpr int kSandbox = 0x3e;
-constexpr int kLobby = 0x40;
-constexpr int kFighters = 0x218;
-constexpr int kTeams = 0x244;
-constexpr int kScoring = 0x270;
-constexpr int kPointsByPlace = 0x30;
-constexpr int kKoCount = 0x200;
+// MatchSim and MatchSetup offsets for Steam build 27531002.
+const int& kSetup = addr::MatchSim_setup;
+const int& kSetupFighters = addr::MatchSetup_fighters;
+const int& kSandbox = addr::MatchSetup_sandbox;
+const int& kLobby = addr::MatchSetup_lobby;
+const int& kFighters = addr::MatchSim_Fighters;
+const int& kTeams = addr::MatchSim_Teams;
+const int& kScoring = addr::MatchSim_Scoring;
+const int& kPointsByPlace = addr::ScoringDef_pointsByPlace;
+const int& kKoCount = addr::MatchSim_koCount;
 
 // Each row runs from first to last. Keep the original top and bottom
 // awards and give each intermediate place a distinct integer value.
@@ -49,7 +49,7 @@ int teamTotal(O sim, int side, O method) {
         return 0;
     // MatchSim.Total includes both accumulated damage and placement points.
     // Only the active roster counts, even when the optional guest is present.
-    const auto total = fn<Total>(0x2AD42F0);
+    const auto total = fn<Total>(addr::MatchSim_Total);
     int result = 0;
     for (int i = 0; i < players; ++i) {
         O fighter = item(fighters, i);
@@ -65,17 +65,17 @@ void installSideChecks() {
     // The following ANDs discard every other bit. The guest checks, friendly
     // damage policy, KO rules and winner selection all stay in native code.
     // RVAs point at the MOV opcode, after the REX prefix where present.
-    constexpr Rva loads[][2] = {
-        {0x2ACE265, 0x2ACE269}, // SameTeam, also used by CpuBrain.SameSide
-        {0x2ACE075, 0x2ACE079}, // RoundEnds
-        {0x2ABA5F4, 0x2ABA5F7}, // Celebrates, including the victory camera
-        {0x2AC42F8, 0x2AC42FB}, // LiftHit
-        {0x2AC1DA0, 0x2AC1DA3}, // HitWithCount
-        {0x2ABD30E, 0x2ABD311}, // CountHit
-        {0x2ABD251, 0x2ABD255}, // CountHitBy
-        {0x2AC94B1, 0x2AC94B4}, // PlayerFellOut
-        {0x2AD50F7, 0x2AD50FA}, // VoidStep, first path
-        {0x2AD53B7, 0x2AD53BB}, // VoidStep, second path
+    const Rva loads[][2] = {
+        {addr::MatchSim_SameTeam_site1, addr::MatchSim_SameTeam_site2}, // SameTeam, also used by CpuBrain.SameSide
+        {addr::MatchSim_RoundEnds_site1, addr::MatchSim_RoundEnds_site2}, // RoundEnds
+        {addr::MatchSim_Celebrates_site1, addr::MatchSim_Celebrates_site2}, // Celebrates, including the victory camera
+        {addr::MatchSim_LiftHit_site1, addr::MatchSim_LiftHit_site2}, // LiftHit
+        {addr::MatchSim_HitWithCount_site1, addr::MatchSim_HitWithCount_site2}, // HitWithCount
+        {addr::MatchSim_CountHit_site1, addr::MatchSim_CountHit_site2}, // CountHit
+        {addr::MatchSim_CountHitBy_site1, addr::MatchSim_CountHitBy_site2}, // CountHitBy
+        {addr::MatchSim_PlayerFellOut_site1, addr::MatchSim_PlayerFellOut_site2}, // PlayerFellOut
+        {addr::MatchSim_VoidStep_site1, addr::MatchSim_VoidStep_site2}, // VoidStep, first path
+        {addr::MatchSim_VoidStep_site3, addr::MatchSim_VoidStep_site4}, // VoidStep, second path
     };
     for (const auto& pair : loads) {
         for (Rva op : pair) {
@@ -104,9 +104,9 @@ void prepareScoring(O sim, int players) {
     for (int i = 0; i < players; ++i)
         item<int>(expanded, i) = placePoints[players - 5][i];
 
-    // UnityEngine.Object.Instantiate(Object) #46411, the ScriptableObject
+    // UnityEngine.Object.Instantiate(Object), the ScriptableObject
     // overload without a Transform parent.
-    O copy = fn<O (*)(O, O)>(0x26078E0)(scoring, nullptr);
+    O copy = fn<O (*)(O, O)>(addr::Object_InstantiateCopy)(scoring, nullptr);
     if (!copy || copy == scoring) {
         log("Could not clone ScoringDef for %d fighters", players);
         return;
@@ -134,12 +134,12 @@ void startRound(O sim, int round, O method) {
 
 void installSim() {
     // Both RaiseGhost and the inlined PlayerDamage path index ghosts by slot.
-    patch(0x2AD6476, 4, 8); // MatchSim..ctor, new PlayerGhost[8]
+    patch(addr::MatchSim_ctor_site1, 4, 8); // MatchSim..ctor, new PlayerGhost[8]
     // Fighter slots 0..7, optional guest 8, then up to 48 ordinary objects
     // and 48 coins. Blocker IDs begin at 150 and monster IDs at 200.
-    patch(0x2AB947F, 5, 9); // MatchSim.AddObject, first free body slot
+    patch(addr::MatchSim_AddObject_site1, 5, 9); // MatchSim.AddObject, first free body slot
     installSideChecks();
-    hook(0x2AD2ED0, teamTotal, originalTeamTotal);
-    hook(0x2AD0570, startRound, originalStartRound);
+    hook(addr::MatchSim_TeamTotal, teamTotal, originalTeamTotal);
+    hook(addr::MatchSim_StartRound, startRound, originalStartRound);
 }
 } // namespace vp

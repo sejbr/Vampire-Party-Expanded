@@ -25,14 +25,15 @@ if defined GAME (
     echo No game path supplied. Skipping verification against the installed game.
 )
 for %%T in (tests\*_test.cpp) do (
-    cl %OPTS% /Fobuild\%%~nT.obj /Febuild\%%~nT.exe %%T || exit /b 1
+    cl %OPTS% /DVP_UNIT_TEST /Fobuild\%%~nT.obj /Febuild\%%~nT.exe %%T || exit /b 1
     build\%%~nT.exe || exit /b 1
 )
 cl %OPTS% /c /Fobuild\mod.obj src\mod.cpp || exit /b 1
 link /nologo /dll /out:build\PartyExpanded.asi /implib:build\PartyExpanded.lib build\mod.obj %OBJECTS% user32.lib || exit /b 1
 echo Built build\PartyExpanded.asi
+call tools\build-launcher.cmd || exit /b 1
 if /i "%~2"=="playtest" (
     cl %OPTS% /DVP_PLAYTEST /c /Fobuild\modtest.obj src\mod.cpp || exit /b 1
-    cl %OPTS% /c /Fobuild\playtest.obj tests\playtest.cpp || exit /b 1
+    cl %OPTS% /DVP_PLAYTEST /c /Fobuild\playtest.obj tests\playtest.cpp || exit /b 1
     link /nologo /dll /out:build\Playtest.asi /implib:build\Playtest.lib build\modtest.obj build\playtest.obj %OBJECTS:build\network.obj=% user32.lib || exit /b 1
 )

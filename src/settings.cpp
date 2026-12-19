@@ -2,14 +2,15 @@
 
 namespace vp {
 namespace {
-// FrontEnd in Steam build 27518159. Section 0 is Gameplay.
-constexpr int online = 0x1C8;
-constexpr int settingsSection = 0x2C0;
+// FrontEnd in Steam build 27531002. Section 0 is Gameplay.
+const int& online = addr::FrontEnd_online;
+const int& settingsSection = addr::FrontEnd_settingsSection;
 constexpr int listItems = 0x10;
 constexpr int listSize = 0x18;
 constexpr int rowAction = 0x20;
 constexpr int invokeImpl = 0x18;
 constexpr int onlineLayout = 1;
+constexpr int onlineBetaLayout = 3;
 
 using Rows = O (*)(O, O);
 using DrawList = void (*)(O, O, O, O, int, O);
@@ -21,8 +22,8 @@ Shortcut originalShortcut = nullptr;
 
 O showShortcut(O fe,int index,O token,O label,O method) {
     // Both the controller shortcut and the pointer use this button.
-    O party=obj(fe,0x360);
-    if(index==0 && at<int>(fe,0x3A8)==3 && party && at<bool>(party,0x20)) {
+    O party=obj(fe,addr::FrontEnd_Party);
+    if(index==0 && at<int>(fe,addr::FrontEnd_page)==3 && party && at<bool>(party,0x20)) {
         const int n=team::activeCount(party), first=team::split(n);
         const std::string mode=std::to_string(first)+" VS "+std::to_string(n-first);
         label=str(mode.c_str());
@@ -42,6 +43,10 @@ void stepTeams(O,int direction,O) {
     const int n=preference();
     setTeamSplit((team::saved+(direction>0?1:n-1))%n);
 }
+void stepMapScaling(O,int direction,O) {
+    O fe=front();
+    if(fe && direction && !at<bool>(fe,online)) setMapScaling(!mapScale::saved);
+}
 
 O optionRows(O fe, O method) {
     O rows = originalRows(fe, method);
@@ -50,7 +55,7 @@ O optionRows(O fe, O method) {
     int count = at<int>(rows, listSize);
     if (count < 1 || count > len(entries)) return rows;
 
-    // Both Handle (#91745, inlined) and RowsInput (#91762) call
+    // Both Handle (inlined) and RowsInput call
     // Row.change.invoke_impl(target, dx, method) then refresh the page.
     // Copy the Rounds delegate so the stock arrow, focus and input paths
     // work for this row without changing Rounds or the native save format.
@@ -59,45 +64,54 @@ O optionRows(O fe, O method) {
     using MemberwiseClone = O (*)(O, O);
     using Cycle = O (*)(O, O, O, O);
     auto option=[&](const char* label,const std::string& value,Step step)->O {
-        O action = fn<MemberwiseClone>(0x17C7BF0)(rounds, nullptr);
+        O action = fn<MemberwiseClone>(addr::Object_MemberwiseClone)(rounds, nullptr);
         if (!action || action == rounds) return nullptr;
         at<Step>(action, invokeImpl) = step;
-        return fn<Cycle>(0x2B55C60)(str(label),str(value.c_str()),action,nullptr);
+        return fn<Cycle>(addr::FrontEnd_Cycle)(str(label),str(value.c_str()),action,nullptr);
     };
     const int n=preference(), first=team::split(n);
     std::string value=team::saved?"":"Auto ";
     value+=std::to_string(first)+"v"+std::to_string(n-first);
-    O row=option("Max Players",std::to_string(n),stepPlayers);
-    O splitRow=option("Team Split",value,stepTeams);
-    if(!row || !splitRow) return rows;
+    const std::array<O,3> extra{
+        option("Max Players",std::to_string(n),stepPlayers),
+        option("Team Split",value,stepTeams),
+        option("Map Scaling",mapScale::saved?"On":"Off",stepMapScaling)
+    };
+    if(std::find(extra.begin(),extra.end(),nullptr)!=extra.end()) return rows;
 
     // Use the same closed List<Row>.Add as OptionRows, including its
     // initialized MethodInfo. Add may grow the backing array.
     using AddRow = void (*)(O, O, O);
-    fn<AddRow>(0x1C1D0)(rows, row, *fn<O*>(0x3896490));
-    fn<AddRow>(0x1C1D0)(rows, splitRow, *fn<O*>(0x3896490));
+    for(O row:extra)
+        fn<AddRow>(addr::List_AddRow)(rows,row,*fn<O*>(addr::List_AddRow_info));
     entries = obj(rows, listItems);
-    for (int i = count-1; i >= 0; --i) setItem(entries, i+2, item(entries,i));
-    setItem(entries, 0, row);
-    setItem(entries, 1, splitRow);
+    for (int i=count-1;i>=0;--i) setItem(entries,i+int(extra.size()),item(entries,i));
+    for (int i=0;i<int(extra.size());++i) setItem(entries,i,extra[i]);
     return rows;
 }
 
 void drawList(O fe, O title, O items, O message, int layout, O method) {
-    // DrawOnline builds a fresh ValueTuple<string,string,bool>[] with
-    // Host first. DrawList displays the optional second string after the
-    // translated label. The one-mode Steam build skips the Host submenu.
-    if (layout == onlineLayout && len(items) > 0 && !obj(items, 0x28)) {
-        const std::string seats = "(" + std::to_string(capacity()) + "P)";
-        put(items, 0x28, str(seats.c_str()));
+    // DrawOnline builds ValueTuple<string,string,bool>[] with Host first
+    // in the classic layout. OnlineBeta starts with Quick Play, then Host
+    // and Host Public. Keep Quick Play and Browse unchanged.
+    if (layout == onlineLayout || layout == onlineBetaLayout) {
+        const int first = layout == onlineLayout ? 0 : 1;
+        const int last = layout == onlineLayout ? 0 : 2;
+        for (int i = first; i <= last && i < len(items); ++i) {
+            const int value = 0x28 + i * 0x18;
+            if (!obj(items, value)) {
+                const std::string seats = "(" + std::to_string(capacity()) + "P)";
+                put(items, value, str(seats.c_str()));
+            }
+        }
     }
     originalDrawList(fe, title, items, message, layout, method);
 }
 }
 
 void installSettings() {
-    hook(0x2B6E810,showShortcut,originalShortcut);
-    hook(0x2B684E0, optionRows, originalRows);
-    hook(0x2B59CB0, drawList, originalDrawList);
+    hook(addr::FrontEnd_ShowShortcut,showShortcut,originalShortcut);
+    hook(addr::FrontEnd_OptionRows, optionRows, originalRows);
+    hook(addr::FrontEnd_DrawList, drawList, originalDrawList);
 }
 }

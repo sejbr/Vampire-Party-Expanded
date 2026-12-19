@@ -3,15 +3,19 @@
 
 namespace vp {
 namespace {
-// Build 27518159. Keep the roster indexed by connection ID separate from
+// Build 27531002. Keep the roster indexed by connection ID separate from
 // the array of playable seats. One connection may own several seats.
 constexpr int maxMembers = 8;
-constexpr int roomNames = 0x40, roomSlots = 0x60;
-constexpr int online = 0x1C8, localMember = 0x1CC, currentRoom = 0x1D8;
-constexpr int sessionHost = 0x60, sessionState = 0x70;
-constexpr uint8_t protocol = 111; // 10 is stock, 110 did not sync the team split
+const int& roomNames = addr::RoomState_names, &roomSlots = addr::RoomState_slots;
+const int& online = addr::FrontEnd_online, &localMember = addr::FrontEnd_localIndex, &currentRoom = addr::FrontEnd_room;
+const int& sessionHost = addr::NetSession_HostPeer, &sessionState = addr::NetSession_RoomState;
+constexpr uint8_t protocol = 112; // Expanded rooms with host map and team settings.
 constexpr uint8_t nativeFormat = 4;
 constexpr uint8_t roomTag = 0x80;
+// Seven possible capacities fit twice in the low nibble. 2..8 retain
+// scaling, 9..15 mean original size at capacities 2..8. 0 and 1 are invalid.
+constexpr int scaleOffBias=maxMembers-1;
+constexpr bool hasScaling(uint8_t tag) { return (tag&15)<=maxMembers; }
 
 struct Member { uint64_t peer; int index, localPlayers; };
 struct Message { O members, state; };
@@ -25,7 +29,7 @@ void (*join)(O, O, int, O);
 void (*addMember)(O, uint64_t, int, O);
 void (*applyRoom)(O, Message*, O);
 void (*begin)(O, O, uint64_t, O, int, O);
-void (*leave)(O, O, O);
+void (*exitRoom)(O, O, bool, O);
 thread_local bool roomThread;
 
 void onRoomCtor(O room, O method) {
@@ -46,7 +50,7 @@ void onRoomCtor(O room, O method) {
 // little-endian 32-bit byte count and UTF-8 bytes when present.
 int announcedCapacity(const uint8_t* bytes, size_t size) {
     if (!bytes || size < 2 || !(bytes[0] & roomTag)) return 0;
-    const int n = bytes[0] & 15;
+    const int n = (bytes[0]&15) - (hasScaling(bytes[0])?0:scaleOffBias);
     if (n < 2 || n > maxMembers) return 0;
     size_t pos = 2; // format, mode
     auto skip = [&](size_t count) {
@@ -74,18 +78,22 @@ int announcedCapacity(const uint8_t* bytes, size_t size) {
         if (bytes[pos - 3] > 2 || (bytes[pos - 3] == 0 && bytes[pos - 2] >= n)) return 0;
         if (!stringField() || !stringField() || !skip(3)) return 0;
     }
-    return pos == size ? n : 0;
+    // Since 1.0.7, ToBytes appends a single true flag for public rooms.
+    // Private rooms still end immediately after the final slot.
+    if (pos == size) return n;
+    return size - pos == 1 && bytes[pos] == 1 ? n : 0;
 }
 
 // Bit 7 identifies this format. Bits 4..6 hold the desired size of team A
-// (zero means automatic). Bits 0..3 hold capacity. Keep the requested value
+// (zero means automatic). Bits 0..3 hold capacity and scaling. Keep the requested value
 // even while fewer players are seated. The native teams flag still controls
 // whether the game uses teams at all.
 O onWriteRoom(O room, O method) {
     O bytes = writeRoom(room, method);
     if (len(bytes) > 0) {
         const int requested = std::clamp(team::requested, 0, 7);
-        item<uint8_t>(bytes, 0) = uint8_t(roomTag | (requested << 4) | capacity());
+        const int roomSize=capacity()+(mapScale::enabled?0:scaleOffBias);
+        item<uint8_t>(bytes, 0) = uint8_t(roomTag | (requested << 4) | roomSize);
     }
     return bytes;
 }
@@ -114,7 +122,7 @@ void onApplyRoom(O session, Message* message, O method) {
     // Dispatch reaches ApplyRoom only for a host message on a client.
     // RoomEdit proposals follow a separate path and never set room settings.
     if (!roomThread || !message || len(message->state) < 2) return;
-    const uint64_t local = fn<uint64_t (*)(O, O)>(0x2B3CBC0)(session, nullptr);
+    const uint64_t local = fn<uint64_t (*)(O, O)>(addr::NetSession_get_LocalPeer)(session, nullptr);
     const uint64_t host = at<uint64_t>(session, sessionHost);
     if (host == local) return;
     const int n = announcedCapacity(&item<uint8_t>(message->state, 0), len(message->state));
@@ -136,15 +144,19 @@ void onApplyRoom(O session, Message* message, O method) {
         setCapacity(n);
         if (capacity() != n) return; // the menu may have rolled back the resize
     }
-    team::requested = (item<uint8_t>(message->state, 0) >> 4) & 7;
+    const auto tag=item<uint8_t>(message->state,0);
+    team::requested = (tag >> 4) & 7;
+    mapScale::enabled=hasScaling(tag);
     applyRoom(session, message, method);
 }
 
-void onLeave(O onlineRoom, O message, O method) {
-    leave(onlineRoom, message, method);
+// ExitRoom is shared by Leave, disconnects, invitations and quick play.
+void onExitRoom(O onlineRoom, O message, bool flag, O method) {
+    exitRoom(onlineRoom, message, flag, method);
     if (!roomThread) return;
     roomThread = false;
     team::requested = team::saved;
+    mapScale::enabled=mapScale::saved;
     if (capacity() != preference()) setCapacity(preference());
 }
 
@@ -172,10 +184,10 @@ void onAddMember(O session, uint64_t peer, int players, O method) {
     // A group of local players can fill the room before the member limit.
     O room = obj(front(), currentRoom);
     if (players < 1 || players > capacity() - Seats(room).total) {
-        // Same reliable Send<LeaveMessage>(Full) as Dispatch at 0x2B3B3EF.
+        // Same reliable Send<LeaveMessage>(Full) as the game uses in Dispatch.
         // Its generic method info has already been resolved in Dispatch.
         using SendLeave = void (*)(O, uint64_t, uint8_t, bool, O);
-        fn<SendLeave>(0x702BF0)(session, peer, 1, true, *fn<O*>(0x3892BC8));
+        fn<SendLeave>(addr::NetSession_SendLeave)(session, peer, 1, true, *fn<O*>(addr::NetSession_SendLeave_info));
         return;
     }
     addMember(session, peer, players, method);
@@ -186,7 +198,7 @@ void onJoin(O fe, O device, int slot, O method) {
         const int member = at<int>(fe, localMember);
         if (member < 0 || member >= capacity()) return;
         // Capture includes joins made earlier in this frame, before SyncRoom.
-        O snapshot = fn<O (*)(O, O)>(0x2B52840)(fe, nullptr);
+        O snapshot = fn<O (*)(O, O)>(addr::FrontEnd_Capture)(fe, nullptr);
         Seats seats(snapshot);
         if (seats.human[member] && seats.total >= capacity()) return;
     }
@@ -209,25 +221,25 @@ bool onApplyEdit(O room, O proposal, int member, O method) {
 void installNetwork() {
     // Steam discovery, the Hello handshake and its host-side check must
     // agree even for four-seat games. Vanilla does not read eight name records.
-    patch(0x2B428F9, 10, protocol); // RoomCode.VersionString
-    patch(0x2B3B99E, 10, protocol); // NetSession.OnConnected
-    patch(0x2B3B361, 10, protocol); // NetSession.Dispatch
-    limitByte(0x2B4807C, 4);       // SteamRooms.RollCode -> CreateLobby
-    limitByte(0x2B3B37E, 4);       // NetSession.Dispatch member count
-    limitByte(0x2B9A901, 2, -2);   // RoomState.Apply: member - 1 <= count - 2
-    patch(0x2A33C1C, 4, maxMembers); // OnlineRoom.Names
-    patch(0x2B9B62D, 4, maxMembers); // RoomState names
-    patch(0x2B9B660, 4, maxMembers); // RoomState acknowledgements
-    patch(0x2B9B2EF, 4, maxMembers); // RoomState.ToBytes roster
-    patch(0x2B9AD17, 4, maxMembers); // RoomState.FromBytes roster
-    hook(0x2B9B0E0, onWriteRoom, writeRoom);
-    hook(0x2B9AB30, onReadRoom, readRoom);
-    hook(0x2B9B5A0, onRoomCtor, roomCtor);
-    hook(0x2B9A8C0, onApplyEdit, applyEdit);
-    hook(0x2B631B0, onJoin, join);
-    hook(0x2B3A990, onAddMember, addMember);
-    hook(0x2B3AB90, onApplyRoom, applyRoom);
-    hook(0x2A32B00, onBegin, begin);
-    hook(0x2A33550, onLeave, leave);
+    patch(addr::RoomCode_VersionString_site1, addr::nativeProtocol, protocol);
+    patch(addr::NetSession_OnConnected_site1, addr::nativeProtocol, protocol);
+    patch(addr::NetSession_Dispatch_site1, addr::nativeProtocol, protocol);
+    limitByte(addr::SteamRooms_RollCodeCallback_site1, 4);       // SteamRooms.RollCode -> CreateLobby
+    limitByte(addr::NetSession_Dispatch_site2, 4);       // NetSession.Dispatch member count
+    limitByte(addr::RoomState_Apply_site1, 2, -2);   // RoomState.Apply: member - 1 <= count - 2
+    patch(addr::OnlineRoom_Names_site1, 4, maxMembers); // OnlineRoom.Names
+    patch(addr::RoomState_ctor_site1, 4, maxMembers); // RoomState names
+    patch(addr::RoomState_ctor_site2, 4, maxMembers); // RoomState acknowledgements
+    patch(addr::RoomState_ToBytes_site1, 4, maxMembers); // RoomState.ToBytes roster
+    patch(addr::RoomState_FromBytes_site1, 4, maxMembers); // RoomState.FromBytes roster
+    hook(addr::RoomState_ToBytes, onWriteRoom, writeRoom);
+    hook(addr::RoomState_FromBytes, onReadRoom, readRoom);
+    hook(addr::RoomState_ctor, onRoomCtor, roomCtor);
+    hook(addr::RoomState_Apply, onApplyEdit, applyEdit);
+    hook(addr::FrontEnd_Join, onJoin, join);
+    hook(addr::NetSession_AddMember, onAddMember, addMember);
+    hook(addr::NetSession_ApplyRoom, onApplyRoom, applyRoom);
+    hook(addr::OnlineRoom_Begin, onBegin, begin);
+    hook(addr::OnlineRoom_ExitRoom, onExitRoom, exitRoom);
 }
 } // namespace vp

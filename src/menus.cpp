@@ -3,13 +3,41 @@
 
 namespace vp {
 namespace {
-// FrontEndUi and its four serialized screens, build 27518159.
-constexpr int kUi = 0x328, kMembers = 0x50, kHands = 0x60, kTokens = 0x68;
-constexpr int kPlayers = 0xC0, kArena = 0xC8, kFighters = 0xD0, kWeapons = 0xD8;
-constexpr int kSetupCards = 0x38, kTeamLabels = 0x40, kSelectCards = 0x68;
-constexpr int kMemberRows = 0x20, kCardBaseScale = 0xE0;
-constexpr int kParty = 0x360, kSlots = 0x10, kTeams = 0x20, kCardRow = 0x70;
+constexpr int kSlots = 0x10, kTeams = 0x20; // PartyConfig, shared with team::activeCount
 constexpr int kSeats = 8;
+
+// FrontEnd gained new fields in 1.0.7. Resolve the serialized UI references
+// from live objects once, before resizing arrays or writing card transforms.
+struct MenuFields {
+    bool ready = false;
+    int ui, party, members, hands, tokens, players, arena, fighters, weapons;
+    int setupCards, teamLabels, showCards, selectCards, cardRow, memberRows, cardBaseScale;
+
+    bool bind(O fe) {
+        if (ready) return true;
+        auto read = [](O owner, const char* name, int& value) {
+            value = offset(owner,name);
+            if (value >= 0x10) return true;
+            log("Missing menu field or owner for %s",name);
+            return false;
+        };
+        if (!read(fe,"ui",ui) || !read(fe,"<Party>k__BackingField",party)) return false;
+        O view = obj(fe,ui);
+        if (!read(view,"roomMembers",members) || !read(view,"hands",hands) ||
+            !read(view,"tokens",tokens) || !read(view,"players",players) ||
+            !read(view,"arena",arena) || !read(view,"fighters",fighters) ||
+            !read(view,"weapons",weapons)) return false;
+        O setup = obj(view,players), select = obj(view,fighters);
+        if (!read(setup,"cards",setupCards) || !read(setup,"teamLabels",teamLabels) ||
+            !read(select,"showCards",showCards) || !read(select,"cards",selectCards) ||
+            !read(select,"cardRow",cardRow) || !read(obj(view,members),"rows",memberRows))
+            return false;
+        O cards = obj(setup,setupCards);
+        ready = len(cards) >= 4 && read(item(cards,0),"baseScale",cardBaseScale);
+        return ready;
+    }
+};
+MenuFields fields{};
 
 struct Placement { float x, y, scale; };
 
@@ -74,13 +102,13 @@ struct TeamLayout {
 
 O slotParent(O card) {
     O rect = transform(card);
-    return rect ? fn<O(*)(O,O)>(0x2642EB0)(rect, nullptr) : nullptr; // Transform.parent
+    return rect ? fn<O(*)(O,O)>(addr::Transform_get_parent)(rect, nullptr) : nullptr; // Transform.parent
 }
 
 // The two stock UiText labels have the game's red and blue tints. Move
 // them with the current panel so KeepCards also fades them with the cards.
 void headings(O players, O panel, const TeamLayout& layout) {
-    O labels = obj(players,kTeamLabels);
+    O labels = obj(players,fields.teamLabels);
     if (!panel || len(labels)<2) return;
     for (int i=0; i<2; ++i) {
         O label = item(labels,i);
@@ -105,11 +133,11 @@ O cloneSelectSlot(O card) {
     if (!parent) return nullptr;
     O slot = clone(parent);
     if (!slot) return nullptr;
-    const auto getType = fn<O(*)(O)>(0x355EB0);       // il2cpp_class_get_type
-    const auto typeObject = fn<O(*)(O)>(0x46BAD0);    // il2cpp_type_get_object
+    const auto getType = fn<O(*)(O)>(addr::il2cpp_class_get_type);       // il2cpp_class_get_type
+    const auto typeObject = fn<O(*)(O)>(addr::il2cpp_type_get_object);    // il2cpp_type_get_object
     O type = typeObject(getType(obj(card,0)));
     // Component.GetComponentInChildren(Type, includeInactive)
-    O copy = type ? fn<O(*)(O,O,bool,O)>(0x25FAF10)(slot,type,true,nullptr) : nullptr;
+    O copy = type ? fn<O(*)(O,O,bool,O)>(addr::Component_GetComponentInChildren)(slot,type,true,nullptr) : nullptr;
     if (!copy) active(slot,false);
     return copy;
 }
@@ -140,7 +168,7 @@ void hideUnused(O a, int used) {
 }
 
 void layoutSetup(O players, int count, O config) {
-    O cards = obj(players,kSetupCards);
+    O cards = obj(players,fields.setupCards);
     if (len(cards)<count) return;
     const int playing = config && at<bool>(config,kTeams) ? team::activeCount(config) : 0;
     const TeamLayout layout{playing,team::split(playing),false};
@@ -156,20 +184,21 @@ void layoutSetup(O players, int count, O config) {
         }
         const auto place = grouped ? layout.card(rank++) : placement(count,i,false);
         // UiPlayerCard.Update multiplies this cached base by the pop animation.
-        at<V3>(card,kCardBaseScale) = {place.scale,place.scale,1.f};
+        at<V3>(card,fields.cardBaseScale) = {place.scale,place.scale,1.f};
         scale(card,place.scale,place.scale);
         anchor(card,place.x,place.y);
         active(card,true);
     }
     if (grouped) headings(players,slotParent(item(cards,0)),layout);
-    else hideUnused(obj(players,kTeamLabels),0);
+    else hideUnused(obj(players,fields.teamLabels),0);
 }
 
 void (*originalPlayerPage)(O,O);
 void drawPlayerPage(O fe, O method) {
     // Both the host toggle and guest snapshots invalidate the page. Position
     // the cards before the game binds their arrows and input targets.
-    layoutSetup(obj(obj(fe,kUi),kPlayers),capacity(),obj(fe,kParty));
+    if (fields.ready)
+        layoutSetup(obj(obj(fe,fields.ui),fields.players),capacity(),obj(fe,fields.party));
     originalPlayerPage(fe,method);
 }
 
@@ -179,15 +208,15 @@ void spreadCards(O screen, O shown, O method) {
     originalSpread(screen,shown,method);
     // The original method sets a top-center pivot on each visible slot.
     // It also handles the gap and centering correctly for four or fewer.
-    if (!at<bool>(screen,0x60)) return; // Arena voting has no card row.
+    if (!fields.ready || !at<bool>(screen,fields.showCards)) return; // Arena voting has no card row.
     O fe = front();
-    O config = obj(fe,kParty);
-    O players = obj(obj(fe,kUi),kPlayers);
+    O config = obj(fe,fields.party);
+    O players = obj(obj(fe,fields.ui),fields.players);
     const bool teams = config && at<bool>(config,kTeams);
     // A guest can receive the selection page without seeing setup first.
-    if (!teams) hideUnused(obj(players,kTeamLabels),0);
+    if (!teams) hideUnused(obj(players,fields.teamLabels),0);
     if (capacity() <= 4 && !teams) return;
-    O cards = obj(screen,kSelectCards);
+    O cards = obj(screen,fields.selectCards);
     const int n = std::min({len(cards),len(shown),kSeats});
     std::array<O,kSeats> visible{};
     int count = 0;
@@ -197,7 +226,7 @@ void spreadCards(O screen, O shown, O method) {
     }
     const bool grouped = teams && count >= 2;
     const TeamLayout layout{count,team::split(count),true};
-    if (grouped) headings(players,obj(screen,kCardRow),layout);
+    if (grouped) headings(players,obj(screen,fields.cardRow),layout);
     for (int i = 0; i < count; ++i) {
         const auto place = grouped ? layout.card(i) : placement(count,i,true);
         scale(visible[i],place.scale,place.scale);
@@ -222,10 +251,11 @@ using Members = void(*)(O,O,int,O,O);
 Members originalMembers;
 void showMembers(O view, O names, int host, O hostTag, O method) {
     originalMembers(view,names,host,hostTag,method);
-    O rows = obj(view,kMemberRows);
+    if (!fields.ready) return;
+    O rows = obj(view,fields.memberRows);
     if (len(rows) != kSeats+1) return;
     // A connected member can be unseated or control several local characters.
-    const int seats = team::activeCount(obj(front(),kParty));
+    const int seats = team::activeCount(obj(front(),fields.party));
     int members = 0;
     for (int i = 0; i < len(names); ++i) {
         O name = item(names,i);
@@ -235,37 +265,41 @@ void showMembers(O view, O names, int host, O hostTag, O method) {
     std::snprintf(text,sizeof(text),"%d/%d SEATS   %d ONLINE",seats,capacity(),members);
     O footer = item(rows,kSeats);
     active(footer,true);
-    fn<void(*)(O,int,O)>(0x2BC40E0)(footer,1,nullptr); // UiText.Tone.Gold
-    fn<void(*)(O,O,O)>(0x2BC4140)(footer,str(text),nullptr);
+    fn<void(*)(O,int,O)>(addr::UiText_set_Colour)(footer,1,nullptr); // UiText.Tone.Gold
+    fn<void(*)(O,O,O)>(addr::UiText_set_Text)(footer,str(text),nullptr);
 }
 } // namespace
 
 void menusChanged(O fe) {
-    O ui = obj(fe,kUi);
-    if (!ui) return;
     const int count = capacity();
-    O players = obj(ui,kPlayers);
-    O members = obj(ui,kMembers);
-    const std::array<O,3> screens{obj(ui,kArena),obj(ui,kFighters),obj(ui,kWeapons)};
+    if (!fields.bind(fe)) {
+        if (count > 4) setCapacity(4);
+        return;
+    }
+    O ui = obj(fe,fields.ui);
+    if (!ui) return;
+    O players = obj(ui,fields.players);
+    O members = obj(ui,fields.members);
+    const std::array<O,3> screens{obj(ui,fields.arena),obj(ui,fields.fighters),obj(ui,fields.weapons)};
     const int size = count > 4 ? kSeats : 4;
-    bool ready = extend(ui,kHands,size) && extend(ui,kTokens,size)
-              && extend(players,kSetupCards,size);
-    for (O screen : screens) ready = ready && extend(screen,kSelectCards,size,true);
+    bool ready = extend(ui,fields.hands,size) && extend(ui,fields.tokens,size)
+              && extend(players,fields.setupCards,size);
+    for (O screen : screens) ready = ready && extend(screen,fields.selectCards,size,true);
     if (!ready) {
         log("Unable to populate %d menu slots. Check the installed UI assets.",count);
         if (count > 4) setCapacity(4);
         return;
     }
-    O hands = obj(ui,kHands);
+    O hands = obj(ui,fields.hands);
     hideUnused(hands,count);
     // The cursor pivot is its input tip. Scale around it so extra hands
     // obscure less of the compact controls without changing the hit target.
     const float cursorScale = count > 4 ? 0.8f : 1.f;
     for (int i = 0; i < count; ++i) scale(item(hands,i),cursorScale,cursorScale);
-    hideUnused(obj(ui,kTokens),count);
-    layoutSetup(players,count,obj(fe,kParty));
+    hideUnused(obj(ui,fields.tokens),count);
+    layoutSetup(players,count,obj(fe,fields.party));
     for (O screen : screens) {
-        O cards = obj(screen,kSelectCards);
+        O cards = obj(screen,fields.selectCards);
         hideUnused(cards,count);
         if (count <= 4 && len(cards) > 4) {
             for (int i = 0; i < count; ++i) {
@@ -274,7 +308,7 @@ void menusChanged(O fe) {
         }
     }
     // The layout group and content fitter handle inactive rows automatically.
-    if (extend(members,kMemberRows,kSeats+1)) {
+    if (extend(members,fields.memberRows,kSeats+1)) {
         // All nine lines fit below the arena tiles at native text size.
         const float factor = count > 4 ? 1.f : 0.8f;
         scale(members,factor,factor);
@@ -285,11 +319,11 @@ void menusChanged(O fe) {
 }
 
 void installMenus() {
-    patch(0x2B805CD,4,8); // FighterPreviews.rigs
-    patch(0x2B96AA1,4,8); // PlayerHands.rigs, also used in matches
-    hook(0x2B5B1D0,drawPlayerPage,originalPlayerPage);
-    hook(0x2BAFF50,spreadCards,originalSpread);
-    hook(0x2B9C040,tokenCorner,originalCorner);
-    hook(0x2BC2560,showMembers,originalMembers);
+    patch(addr::FighterPreviews_ctor_site1,4,8); // FighterPreviews.rigs
+    patch(addr::PlayerHands_ctor_site1,4,8); // PlayerHands.rigs, also used in matches
+    hook(addr::FrontEnd_DrawPlayerPage,drawPlayerPage,originalPlayerPage);
+    hook(addr::SelectScreen_SpreadCards,spreadCards,originalSpread);
+    hook(addr::SelectLayout_Corner,tokenCorner,originalCorner);
+    hook(addr::UiRoomMembers_Show,showMembers,originalMembers);
 }
 } // namespace vp

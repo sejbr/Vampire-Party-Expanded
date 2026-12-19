@@ -1,18 +1,30 @@
-# Vampire Party Expanded 1.1.1
+# Vampire Party Expanded 1.1.2
 
-This unofficial Windows x64 mod adds parties of **2–8 players**, up to seven CPUs, adjustable teams and larger arenas. The tested game is **Vampire Party 1.0.6**, Steam build **27518159**. Use the same game and mod versions on all PCs, even for four players.
+This unofficial Windows x64 mod adds parties of **2–8 players**, up to seven CPUs, adjustable teams and larger arenas. Tested with **Vampire Party 1.0.8** (Steam build **27533913**) and **1.0.7** (build **27531002**). Use the same game and mod versions on all PCs, even for four players.
 
-[Installation](#install-from-the-zip) · [How to play](#play) · [Screenshots](#screenshots)
+[Installation](#install-from-the-zip) · [How to play](#play) · [Server browser](#server-browser) · [Screenshots](#screenshots)
 
 ### Game updates
 
 The mod tries to start on any game version. A newer installed Steam build or game version triggers a warning at launch. Dismiss it with **OK**. The notice reports whether the mod started. Missing version information does not prevent startup.
 
-The mod changes game code in memory at specific addresses. It checks the required patch locations before applying any changes. If those instructions have moved or changed, the mod can remain inactive. Even if it loads, a game update can introduce unexpected behavior or crashes. Check `PartyExpanded.log` next to the executable for details.
+At launch, the mod locates methods and fields by name in the installed game and checks the instructions it needs inside each method. This handles many address changes automatically. If a target is missing, ambiguous or incompatible, the mod stops before applying the changes. Check `PartyExpanded.log` beside the executable for details. Changes to gameplay, networking or the metadata format may still require an update.
 
 ## Screenshots
 
-These local matches featured one human player and seven CPUs. Select any screenshot to view it at full size.
+### Server browser
+
+Open **Online → Browse Rooms** to see how many seats are taken. A room showing **5/8** has three seats left. Compatible rooms have a **Join** button. Selecting an **Unmodded** room keeps you in the browser and explains why you can’t join.
+
+| Browse six- and eight-seat rooms | Select an unmodded room |
+|---|---|
+| [![Browse Rooms showing an unmodded 2/4 room and joinable 5/8, 4/6 and 7/8 rooms](docs/screenshots/browser-rooms.jpg)](docs/screenshots/browser-rooms.jpg) | [![The browser stays open with the message Incompatible unmodded game](docs/screenshots/browser-incompatible.jpg)](docs/screenshots/browser-incompatible.jpg) |
+
+Captured in Vampire Party 1.0.8 with sample room names, player counts and pings. Select either screenshot to view it at full size.
+
+### Eight-player matches
+
+These local matches featured one human player and seven CPUs.
 
 [![Eight fighters on the expanded Green Acres arena with all eight HUD panels visible](docs/screenshots/green-acres.jpg)](docs/screenshots/green-acres.jpg)
 
@@ -23,21 +35,30 @@ These local matches featured one human player and seven CPUs. Select any screens
 
 ## Install from the ZIP
 
-Download `Vampire-Party-Expanded-v1.1.1-win64.zip` from **Releases → Assets**. **The ZIP includes Ultimate ASI Loader as `version.dll`.** No separate loader download is needed.
+Download `Vampire-Party-Expanded-v1.1.2-win64.zip` from **Releases → Assets**. **The ZIP includes Ultimate ASI Loader as `version.dll`.** No separate loader download is needed.
 
 1. Close Vampire Party.
 2. In your Steam library, right-click Vampire Party and choose **Manage → Browse local files**.
 3. Copy the files from the ZIP into the folder containing `VampireParty.exe`.
    - **Fresh install** — Copy both `PartyExpanded.asi` and `version.dll`.
-   - **Upgrading from 1.1.0 or already using a compatible ASI loader** — Copy only `PartyExpanded.asi`. Keep your existing loader and settings.
+   - **Upgrading from 1.1.0 or 1.1.1, or already using a compatible ASI loader** — Copy only `PartyExpanded.asi`. Keep your existing loader and settings.
+   - **Optional update checks** — Copy `PartyExpandedLauncher.exe` to the same folder.
 4. Launch the game through Steam.
 
 If another mod already installed `version.dll`, check its compatibility before replacing it.
 
+### Check for mod updates before playing
+
+Open **PartyExpandedLauncher.exe** to check the latest stable GitHub release. **Play now** opens the game with your current mod, even if GitHub is unavailable. When a newer package is available, choose **Release notes** to read about it or **Update and play** to install it first. Normal Steam launches skip the check by default.
+
+To check every time you press **Play** in Steam, select **Use with Steam** in the launcher. Copy the generated line into **Vampire Party → Properties → General → Launch Options**. Keep any existing game arguments after `%command%`. Steam will continue automatically if there is no newer release or the check fails. Remove the launcher line to turn this off.
+
+The launcher checks the ZIP against GitHub’s SHA-256 digest and checks the plugin version before replacing `PartyExpanded.asi`. Your old plugin stays in `PartyExpanded.asi.bak`. To roll back, close the game and copy the backup over `PartyExpanded.asi`. The loader, launcher, settings and local media stay in place. If the launcher itself changes in a future release, copy the new launcher from that release manually. Upgrading from a version before 1.1.2 requires the initial manual install above.
+
 ## Play
 
 1. Before hosting, open **Settings → Gameplay → Max Players**. Use the arrows to choose **2–8**. The first launch defaults to **4**. Changes are saved in `PartyExpanded.ini` beside the game.
-2. Start a local game or open **Online**. The Host button shows the limit, for example **HOST (8P)**. A guest adopts the host's limit until leaving the room. Leave the current room before accepting another invitation.
+2. Start a local game or open **Online**. Both **Host** and **Host Public Game** show the player limit. Guests use the host's capacity, team split and map scaling until they leave the room. Leave the current room before accepting another invitation.
 3. Use **Player Set Up** to join, adjust CPUs or remove unused seats. Each human or CPU takes one seat. At eight seats you can play solo with seven CPUs. The room panel lists occupied seats and connected members separately. One member can bring multiple local players.
 4. On **Player Set Up**, use the team shortcut (**E** on keyboard) to switch between free-for-all and two teams. Teams fill empty seats with CPUs. Choose fighters and an arena as usual.
 
@@ -65,6 +86,10 @@ Steam guests receive a lobby signal and play their local copy. A player joining 
 
 ### Arena size
 
+**Settings → Gameplay → Map Scaling** defaults to **On**. Turn it **Off** to keep every arena at its original size, including stages with multiple platforms. Players 5–8 still get their own spawn positions. The game saves your choice in `PartyExpanded.ini` as `MapScaling=1` or `MapScaling=0`.
+
+With scaling on, the size depends on the number of active fighters.
+
 | Active fighters, including CPUs | Width and depth |
 |---|---|
 | 2–4 | Original |
@@ -84,38 +109,42 @@ The mod adapts collision, navigation, camera framing, props and stage-specific h
 
 ### Steam
 
+**Browse Rooms** shows compatible expanded rooms and unmodded rooms running the same game version. Check the occupancy on each card, such as **5/8**. Selecting a room marked **Unmodded** displays **Incompatible unmodded game** and keeps you in the browser. **Quick Play** searches for compatible modded rooms only.
+
 The host sets the [Steam lobby member limit](https://partner.steamgames.com/doc/api/ISteamMatchmaking#CreateLobby) at creation and checks it on entry. The mod also sends `vp_max_players` in lobby data and [Rich Presence](https://partner.steamgames.com/doc/api/ISteamFriends#SetRichPresence). The status text includes the capacity, for example **In a room (8 seats)**. Display of these fields depends on the Steam client. The standard `steam_player_group_size` tracks actual connected members. CPUs and extra controllers share the same eight in-game seats without inflating the Steam member count.
 
-This release uses network version **111** to transmit the host's split. Everyone must upgrade, including players who used 1.0.0. The host checks both connected members and local seat reservations. Settings are locked inside an online room. To change them, leave the room and host again.
+This release uses network protocol **112**. Everyone in the room must use the same game and mod versions. The host checks both connected members and local seat reservations. To change the settings, leave the room and host again. On 1.0.8, a full public room can reserve an extra Steam discovery slot to stay visible in search results. The playable limit stays at the selected number of seats.
 
 ## Troubleshooting and removal
 
 Start the game through Steam. Check `PartyExpanded.log` beside the game for the activation result, room limit and arena scale. If settings revert after restarting, check write access to the game directory.
 
-To uninstall, close the game and remove `PartyExpanded.asi`. Remove the bundled `version.dll` only if you installed it with this mod and no other mod uses it. You can also remove `PartyExpanded.ini`, `PartyExpanded.log` and any optional `PartyExpanded-Haru.wav` you added. The mod leaves the original game binaries and assets in place.
+To uninstall, close the game and undo any launcher entry in Steam Launch Options. Remove `PartyExpanded.asi` and the optional `PartyExpandedLauncher.exe`. Remove the bundled `version.dll` only if you installed it with this mod and no other mod uses it. You can also remove `PartyExpanded.asi.bak`, `PartyExpanded.ini`, `PartyExpanded.log` and any optional local media you added. The mod leaves the original game binaries and assets in place.
 
 ## Verification and limits
 
-The test build ran local matches with 2–8 fighters on Green Acres and eight on Inlaid Library. It checked the five-player threshold with three unused seats. Full local 3v3 and 4v4 matches reached the results screen with correct team totals. A 1v7 test checked uneven sides. Automated tests cover every two-team split. The game's loopback transport synchronized room snapshots at all seven limits and rejected the next connection each time.
+Local checks covered 3v3 and 4v4, eight fighters on Inlaid Library at both map sizes, and the room browser with simulated listings. The game's local loopback transport synchronized eight peers and refused a ninth. Automated tests cover limits from two to eight, every team split, both map settings, mixed room lists and the selection of unmodded rooms.
 
-The network protocol and celebration signal were tested locally with simulated peers and Steam calls. Cross-PC matches, invitations, simultaneous playback, eight physical controllers, survival and the remaining arenas still need playtesting. The original replay format does not store a custom split. Set the same Team Split before reviewing such a match. New labels are in English.
+Live Steam browsing was tested without joining a room. Matches across separate PCs, automatic matchmaking with another modded host, invitations, simultaneous celebration playback, eight physical controllers, survival and the remaining arenas still need playtesting. Set the same Team Split and Map Scaling before viewing a replay. New labels are in English.
 
 ## Build from source
 
-Use Visual Studio 2022 C++ x64 Build Tools and the Windows SDK. Run the following in PowerShell from the project directory.
+Use Visual Studio 2022 C++ x64 Build Tools, the Windows SDK and .NET Framework 4.8 for the optional launcher. Run the following in PowerShell from the project directory.
 
 ```powershell
 .\build.cmd
 .\tools\package.ps1
 ```
 
-The build runs unit tests and writes `build\PartyExpanded.asi`. The packaging script verifies the files in the release ZIP under `dist`. No game installation is required to compile. To also check the installed binary without starting the game, pass its directory to `build.cmd` as the first argument or set `VAMPIRE_PARTY_DIR`.
+The build runs offline tests and writes `build\PartyExpanded.asi` and `build\PartyExpandedLauncher.exe`. The packaging script verifies the files in the release ZIP under `dist`. No game installation is required to compile. To also check the installed binary without starting the game, pass its directory to `build.cmd` as the first argument or set `VAMPIRE_PARTY_DIR`.
+
+For a public release, keep the plugin version in `src/version.h` consistent with the release tag `vX.Y.Z`. Attach the release ZIP as `Vampire-Party-Expanded-vX.Y.Z-win64.zip` with `PartyExpanded.asi` at its root. The optional launcher looks for that asset on the stable release. Run `build\LauncherTests.exe --live` for a read-only check.
 
 The optional second argument `playtest` builds an automated test plugin that drives the game, suppresses saves and disables achievement submission. Keep `Playtest.asi` out of the normal game installation.
 
 ### Optional local files
 
 - To bundle the loader in a custom build, copy the x64 NoPDB `dinput8.dll` from [Ultimate ASI Loader v10.1.3](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.3) to `third_party/ual/version.dll` before packaging. The script verifies the DLL before bundling it.
-- To customize the celebration, provide a transparent PNG at `assets/Haru_Urara_Umamusume.png` before building. The layout fits a portrait around 240 × 400 pixels. Add a short PCM WAV at `assets/PartyExpanded-Haru.wav` before packaging for music.
+- To customize the celebration, place a transparent portrait around 240 × 400 pixels at `PartyExpanded-Haru.png` and a short PCM WAV at `PartyExpanded-Haru.wav` beside the game. A local portrait takes precedence over any embedded artwork and stays through updates. A custom build can also embed `assets/Haru_Urara_Umamusume.png`. Packaging includes local media from `assets` when present.
 
 The plugin links [MinHook v1.3.4](https://github.com/TsudaKageyu/minhook/tree/v1.3.4). See the license notices under `third_party` for MinHook and the optional loader. Only include media suitable for redistribution in a public release.

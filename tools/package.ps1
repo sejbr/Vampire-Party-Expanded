@@ -5,10 +5,12 @@ $root = Split-Path -Parent $PSScriptRoot
 $output = Join-Path $root 'dist'
 $files = [ordered]@{
     'PartyExpanded.asi' = 'build\PartyExpanded.asi'
+    'PartyExpandedLauncher.exe' = 'build\PartyExpandedLauncher.exe'
     'README.md' = 'README.md'
     'licenses/MinHook.txt' = 'third_party\minhook\LICENSE.txt'
 }
-if (-not (Test-Path -LiteralPath (Join-Path $root $files['PartyExpanded.asi']) -PathType Leaf)) {
+if (-not (Test-Path -LiteralPath (Join-Path $root $files['PartyExpanded.asi']) -PathType Leaf) -or
+    -not (Test-Path -LiteralPath (Join-Path $root $files['PartyExpandedLauncher.exe']) -PathType Leaf)) {
     throw 'Run build.cmd before packaging.'
 }
 $suffix = '-plugin'
@@ -24,9 +26,12 @@ if (Test-Path -LiteralPath $loader -PathType Leaf) {
 if (Test-Path -LiteralPath (Join-Path $root 'assets\PartyExpanded-Haru.wav') -PathType Leaf) {
     $files['PartyExpanded-Haru.wav'] = 'assets\PartyExpanded-Haru.wav'
 }
+if (Test-Path -LiteralPath (Join-Path $root 'assets\Haru_Urara_Umamusume.png') -PathType Leaf) {
+    $files['PartyExpanded-Haru.png'] = 'assets\Haru_Urara_Umamusume.png'
+}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 New-Item -ItemType Directory -Force -Path $output | Out-Null
-$archive = Join-Path $output "VampirePartyCoopExpanded-1.1.1$suffix.zip"
+$archive = Join-Path $output "VampirePartyCoopExpanded-1.1.2$suffix.zip"
 $stream = [IO.File]::Open($archive, [IO.FileMode]::Create)
 try {
     $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)

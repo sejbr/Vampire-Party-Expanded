@@ -3,16 +3,16 @@
 
 namespace vp {
 namespace {
-// MatchHud and MatchHudUi in Steam build 27518159.
+// MatchHud and MatchHudUi in Steam build 27531002.
 constexpr int handDevice = 0x20, handPos = 0x28, handPlaced = 0x30;
 constexpr int handModels = 0x38, lastLevels = 0x58, hudUi = 0x98;
 constexpr int tally = 0x78, results = 0x80, cursors = 0x98;
-constexpr int tallyRows = 0x70, gains = 0x80, resultRows = 0x50, stageLabels = 0x90;
+constexpr int tallyRows = 0x70, gains = 0x80, resultRows = 0x50;
 constexpr int platePool = 0xA8, poolItems = 0x20, portraitImage = 0x58;
 constexpr int boundSim = 0xC8, teamMode = 0x244, fighterSlot = 0x10;
 
 int playerCount(O sim) {
-    // MatchSim.get_PlayerSlots (#77561) excludes the optional guest fighter.
+    // MatchSim.get_PlayerSlots excludes the optional guest fighter.
     return len(obj(obj(sim, 0x140), 0x18));
 }
 
@@ -36,7 +36,7 @@ int combatSide(int slot) {
     if (!n) return -1;
     // MatchController.Begin and Stop toggle FighterView.Teams independently
     // of the last simulation. Don't reinterpret menu seats after a match.
-    O type = obj(reinterpret_cast<O>(base), 0x38EE570);
+    static O type = klass("VampireParty.Gameplay.dll", "VampireParty.Gameplay.Match", "FighterView");
     O statics = obj(type, 0xB8);
     return statics && at<bool>(statics, 0x10) ? sideOf(n, slot) : -1;
 }
@@ -122,7 +122,7 @@ Color onTeamColour(int slot, O method) {
 O onPosePreview(O model, int slot, O method) {
     // FighterPreviews.Pose uses the slot only for the material. The menu
     // palette indexes red/blue directly and party seats can have gaps.
-    const int side = team::side(obj(front(), 0x360), slot);
+    const int side = team::side(field(front(), "<Party>k__BackingField"), slot);
     return posePreview(model, side < 0 ? slot : side, method);
 }
 
@@ -136,8 +136,8 @@ void onGhostPaint(O ghost, int slot, float opacity, O method) {
 void onGhostInit(O method) {
     ghostInit(method);
     // GhostView.Paint also uses a separate Color32[][] for body materials.
-    // Its type info is resolved by the original static constructor (#76997).
-    O type = at<O>(reinterpret_cast<O>(base), 0x38F4D40);
+    // Resolve the class after the original static constructor sets the palette.
+    O type = klass("VampireParty.Gameplay.dll", "VampireParty.Gameplay.Match", "GhostView");
     O statics = obj(type, 0xB8);
     O palettes = obj(statics, 0x10);
     if (len(palettes) != 4 || len(item(palettes, 0)) != 6) return;
@@ -187,7 +187,7 @@ void prepareHands(O hud, O ui, int n) {
     for (int i = count; i < len(hands); ++i) {
         active(item(hands, i), false);
         if (O models = obj(hud, handModels))
-            fn<void (*)(O, int, O)>(0x2B962B0)(models, i, nullptr); // PlayerHands.Hide
+            fn<void (*)(O, int, O)>(addr::PlayerHands_Hide)(models, i, nullptr); // PlayerHands.Hide
     }
     if (len(obj(hud, handDevice)) == count) return;
     // Bind ends in ResetHands. Replace all three buffers together beforehand.
@@ -215,7 +215,7 @@ void layoutRows(O ui, int n, bool teams) {
     }
 
     O screen = obj(ui, results);
-    if (O labels = obj(screen, stageLabels)) active(labels, n <= 4);
+    if (O labels = field(screen, "labels")) active(labels, n <= 4);
     if (O rows = obj(screen, resultRows)) {
         // Above the rematch message, centered in the 1920-wide results frame.
         const float total = n * 102.f - 9.f;
@@ -283,7 +283,7 @@ TallyOrder order;
 void onRow(O hud, O view, O fighter, O rank, O score, bool live, O method) {
     const int n = teamPlayers(obj(hud, boundSim));
     if (n && fighter) {
-        const int index = len(obj(hud, 0xD8)); // tallyEntries.Count before Add
+        const int index = len(obj(hud, addr::MatchHud_tallyEntries));
         if (index == 0) order.captured = 0;
         const int side = sideOf(n, at<int>(fighter, fighterSlot));
         if (index == order.captured && index < n && side >= 0)
@@ -369,7 +369,7 @@ void onShowHeader(O header, O title, O letters, O symbols, O method) {
 }
 
 int onSortKey(O closure, O fighter, O method) {
-    // #92030 (tally) and #92032 (results) share the same native address.
+    // The tally and results sort keys share the same native address.
     if (showing && obj(closure, 0x10) == showing->sim && fighter) {
         const int slot = at<int>(fighter, fighterSlot);
         if (slot >= 0 && slot < showing->n) return showing->key(slot);
@@ -388,36 +388,36 @@ int onPlace(O sim, O fighter, O method) {
 
 bool onShowStage(O hud, O sim, O method) {
     const bool useStage = playerCount(sim) <= 4 && !customTeams(sim);
-    O labels = obj(obj(obj(hud, hudUi), results), stageLabels);
+    O labels = field(obj(obj(hud, hudUi), results), "labels");
     if (labels) active(labels, useStage);
     if (useStage) return showStage(hud, sim, method);
     // ResultsStage has four pedestals and ResultsPlaces assumes 2v2.
     // Returning false uses the native list, totals, buttons and online UI.
-    fn<void (*)(O, O)>(0x2B83940)(hud, nullptr); // MatchHud.CloseStage
+    fn<void (*)(O, O)>(addr::MatchHud_CloseStage)(hud, nullptr); // MatchHud.CloseStage
     return false;
 }
 } // namespace
 
 void installHud() {
-    matchTotal = fn<decltype(matchTotal)>(0x2AD42F0); // MatchSim.Total
+    matchTotal = fn<decltype(matchTotal)>(addr::MatchSim_Total); // MatchSim.Total
     // Both loops also check MatchSim.PlayerSlots on each iteration.
-    patch(0x2B884C9, 4, 8); // MatchHud.ResetHands
-    patch(0x2B88C49, 4, 8); // MatchHud.ShowPlayersHands
-    hook(0x2B82CC0, onBind, bind);
-    hook(0x2B89920, onHudTeamOf, hudTeamOf);
-    hook(0x2B884F0, onRow, bindRow);
-    hook(0x2B9D630, onPlayTally, playTally);
-    hook(0x2B9EF00, onTickTally, tickTally);
-    hook(0x2B84690, onFillResults, fillResults);
-    hook(0x2BBC5B0, onShowHeader, showHeader);
-    hook(0x2B91980, onSortKey, sortKey);
-    hook(0x2B87DA0, onPlace, place);
-    hook(0x2B88D80, onShowStage, showStage);
-    hook(0x2BA64F0, onPlayer, player);
-    hook(0x2A71630, onSlotFill, slotFill);
-    hook(0x2AA35E0, onTeamColour, teamColour);
-    hook(0x2B7FE10, onPosePreview, posePreview);
-    hook(0x2AA5AF0, onGhostPaint, ghostPaint);
-    hook(0x2AA62D0, onGhostInit, ghostInit);
+    patch(addr::MatchHud_ResetHands_site1, 4, 8); // MatchHud.ResetHands
+    patch(addr::MatchHud_ShowPlayersHands_site1, 4, 8); // MatchHud.ShowPlayersHands
+    hook(addr::MatchHud_Bind, onBind, bind);
+    hook(addr::MatchHud_TeamOf, onHudTeamOf, hudTeamOf);
+    hook(addr::MatchHud_Row, onRow, bindRow);
+    hook(addr::TallyScreen_Play, onPlayTally, playTally);
+    hook(addr::TallyScreen_Tick, onTickTally, tickTally);
+    hook(addr::MatchHud_FillResults, onFillResults, fillResults);
+    hook(addr::UiHeader3D_Show, onShowHeader, showHeader);
+    hook(addr::MatchHud_CompareTeamTotals, onSortKey, sortKey);
+    hook(addr::MatchHud_Place, onPlace, place);
+    hook(addr::MatchHud_ShowStage, onShowStage, showStage);
+    hook(addr::UiPaletteDef_Player, onPlayer, player);
+    hook(addr::HudPlateDef_SlotFill, onSlotFill, slotFill);
+    hook(addr::FighterView_TeamColour, onTeamColour, teamColour);
+    hook(addr::FighterPreviews_Pose, onPosePreview, posePreview);
+    hook(addr::GhostView_Paint, onGhostPaint, ghostPaint);
+    hook(addr::GhostView_cctor, onGhostInit, ghostInit);
 }
 } // namespace vp

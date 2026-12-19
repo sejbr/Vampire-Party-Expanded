@@ -7,7 +7,7 @@ namespace vp::team {
 inline int currentCombatPlayers = 0;
 inline int combatPlayers() { return currentCombatPlayers; }
 
-// IL2CPP Body #9188 (build 27518159): Slot at +10, bool Exists at +14,
+// IL2CPP Body: Slot at +10, bool Exists at +14,
 // three unused bytes, then Vector3 Position at +18. Keep the existing bit
 // test for sides without changing the slot used by inputs or object IDs.
 constexpr int sideByte = 0x15;

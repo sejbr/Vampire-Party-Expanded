@@ -1,3 +1,28 @@
+#include "version.h"
+
+1 VERSIONINFO
+ FILEVERSION VP_FILE_VERSION
+ PRODUCTVERSION VP_FILE_VERSION
+ FILEOS 0x40004
+ FILETYPE 0x2
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Vampire Party Expanded\0"
+            VALUE "FileVersion", VP_MOD_VERSION "\0"
+            VALUE "OriginalFilename", "PartyExpanded.asi\0"
+            VALUE "ProductName", "Vampire Party Expanded\0"
+            VALUE "ProductVersion", VP_MOD_VERSION "\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
+
 // The source-only build draws a trophy without a bitmap resource.
 #ifdef VP_WITH_ART
 721 RCDATA "assets\\Haru_Urara_Umamusume.png"

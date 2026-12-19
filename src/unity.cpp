@@ -100,7 +100,7 @@ O invoke(O o,const char* name,std::initializer_list<O> args) {
 O invokeStatic(O type,const char* name,std::initializer_list<O> args) {
     // Instantiate(Object, Scene) has the same arity as Instantiate(Object, Transform).
     if (type && !std::strcmp(name,"Instantiate") && args.size()==2)
-        return fn<O(*)(O,O,O)>(0x2607540)(args.begin()[0],args.begin()[1],nullptr);
+        return fn<O(*)(O,O,O)>(addr::Object_Instantiate)(args.begin()[0],args.begin()[1],nullptr);
     return invokeImpl(type,nullptr,name,args);
 }
 O unbox(O boxed) {
@@ -121,7 +121,7 @@ O transform(O c) {return c?invoke(c,"get_transform"):nullptr;}
 O clone(O c) {
     if (!c) return nullptr;
     auto parent=invoke(transform(c),"get_parent");
-    return fn<O(*)(O,O,bool,O)>(0x2607DD0)(c,parent,false,nullptr);
+    return fn<O(*)(O,O,bool,O)>(addr::Object_InstantiateWithParent)(c,parent,false,nullptr);
 }
 void active(O c,bool enabled) {
     if(c) invoke(invoke(c,"get_gameObject"),"SetActive",{&enabled});
