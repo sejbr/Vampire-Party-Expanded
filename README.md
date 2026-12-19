@@ -1,6 +1,6 @@
-# Vampire Party Expanded 1.1.2
+# Vampire Party Expanded 1.1.3
 
-This unofficial Windows x64 mod adds parties of **2–8 players**, up to seven CPUs, adjustable teams and larger arenas. Tested with **Vampire Party 1.0.8** (Steam build **27533913**) and **1.0.7** (build **27531002**). Use the same game and mod versions on all PCs, even for four players.
+This unofficial Windows x64 mod adds parties of **2–8 players**, up to seven CPUs, adjustable teams and larger arenas. Tested with **Vampire Party 1.0.9** (Steam build **27534850**), **1.0.8** (build **27533913**) and **1.0.7** (build **27531002**). Use the same game and mod versions on all PCs, even for four players.
 
 [Installation](#install-from-the-zip) · [How to play](#play) · [Server browser](#server-browser) · [Screenshots](#screenshots)
 
@@ -35,13 +35,13 @@ These local matches featured one human player and seven CPUs.
 
 ## Install from the ZIP
 
-Download `Vampire-Party-Expanded-v1.1.2-win64.zip` from **Releases → Assets**. **The ZIP includes Ultimate ASI Loader as `version.dll`.** No separate loader download is needed.
+If you already use the 1.1.2 launcher, open it and choose **Update and play**. For a manual install, download `Vampire-Party-Expanded-v1.1.3-win64.zip` from **Releases → Assets**. **The ZIP includes Ultimate ASI Loader as `version.dll`.** No separate loader download is needed.
 
 1. Close Vampire Party.
 2. In your Steam library, right-click Vampire Party and choose **Manage → Browse local files**.
 3. Copy the files from the ZIP into the folder containing `VampireParty.exe`.
    - **Fresh install** — Copy both `PartyExpanded.asi` and `version.dll`.
-   - **Upgrading from 1.1.0 or 1.1.1, or already using a compatible ASI loader** — Copy only `PartyExpanded.asi`. Keep your existing loader and settings.
+   - **Upgrading an existing installation** — Copy only `PartyExpanded.asi`. Keep your existing compatible loader and settings.
    - **Optional update checks** — Copy `PartyExpandedLauncher.exe` to the same folder.
 4. Launch the game through Steam.
 
@@ -113,7 +113,7 @@ The mod adapts collision, navigation, camera framing, props and stage-specific h
 
 The host sets the [Steam lobby member limit](https://partner.steamgames.com/doc/api/ISteamMatchmaking#CreateLobby) at creation and checks it on entry. The mod also sends `vp_max_players` in lobby data and [Rich Presence](https://partner.steamgames.com/doc/api/ISteamFriends#SetRichPresence). The status text includes the capacity, for example **In a room (8 seats)**. Display of these fields depends on the Steam client. The standard `steam_player_group_size` tracks actual connected members. CPUs and extra controllers share the same eight in-game seats without inflating the Steam member count.
 
-This release uses network protocol **112**. Everyone in the room must use the same game and mod versions. The host checks both connected members and local seat reservations. To change the settings, leave the room and host again. On 1.0.8, a full public room can reserve an extra Steam discovery slot to stay visible in search results. The playable limit stays at the selected number of seats.
+This release uses network protocol **112**. Everyone in the room must use the same game and mod versions. The host checks both connected members and local seat reservations. To change the settings, leave the room and host again. On 1.0.8 a full public room can reserve an extra Steam slot to stay visible in searches. On 1.0.9 this also applies to open public rooms. This slot never adds a playable seat. The browser respects the game's restrictions on joining matches in progress.
 
 ## Troubleshooting and removal
 

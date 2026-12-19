@@ -113,7 +113,7 @@ inline void install() {
     hook(addr::SteamMatchmaking_AddRequestLobbyListStringFilter,onFilter,filter);
     hook(addr::SteamRooms_DiscoverResults,onResults,results);
     hook(addr::OnlineRoom_BrowseCallback,onComplete,complete);
-    if(addr::hasRoomPing) hook(addr::PublicRoom_Read,onReadWithFull,readWithFull);
+    if(addr::readIncludesFull) hook(addr::PublicRoom_Read,onReadWithFull,readWithFull);
     else hook(addr::PublicRoom_Read,onRead,read);
     hook(addr::SteamMatchmaking_GetLobbyData,onGetData,getData);
 }

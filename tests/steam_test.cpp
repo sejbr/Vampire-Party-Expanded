@@ -19,18 +19,21 @@ int offset(O o,const char* name) {
     if(!o) return -1;
     if(!std::strcmp(name,"<Lobby>k__BackingField")) return lobbyOffset;
     if(!std::strcmp(name,"inMatch")) return matchOffset;
+    if(!std::strcmp(name,"memberLimit")) return 0x30;
     return -1;
 }
 std::string label, managed, action;
 O str(const char* text){managed=text;return &managed;}
+alignas(8) char cards[48]{}, actions[48]{};
 O field(O grid,const char* name) {
-    assert(!std::strcmp(name,"Cards"));
+    if(!std::strcmp(name,"Cards")) return cards;
+    if(!std::strcmp(name,"joins")) return actions;
     return grid;
 }
 O invoke(O target,const char* name,std::initializer_list<O> args) {
-    assert(target==&label && !std::strcmp(name,"set_Text"));
+    assert((target==&label || target==&action) && !std::strcmp(name,"set_Text"));
     assert(args.size()==1 && *args.begin()==&managed);
-    label=managed;
+    *static_cast<std::string*>(target)=managed;
     return nullptr;
 }
 std::string utf8(O){return {};}
@@ -39,9 +42,11 @@ struct Mock {
     bool isHost=true;
     int actual=4, corrected{}, published{}, shown{};
     std::string status{};
-    std::string token{};
+    std::string token{}, advertised{};
     std::string data(uint64_t id,const char* key) {
-        assert(id==123 && std::string(key)==cheerKey);return token;
+        assert(id==123);
+        if(std::string(key)=="vp_max_players") return advertised;
+        assert(std::string(key)==cheerKey);return token;
     }
     bool owner(O) {return isHost;}
     int limit(uint64_t id) {assert(id==123);return actual;}
@@ -56,50 +61,44 @@ struct Mock {
     }
 };
 void testListings() {
-    alignas(8) char room[40]{}, cards[48]{};
-    at<int>(cards,0x18)=2;
-    item(cards,1)=&label;
+    alignas(8) char room[40]{};
+    at<int>(cards,0x18)=at<int>(actions,0x18)=2;
+    item(cards,0)=&label;
+    item(actions,0)=&action;
     originalQuality=[](O,O){return 3;};
-    originalSetRoom=[](O,int,int,O,int free,O join,int,O){
-        label=std::to_string(4-free)+"/4";
-        action=join?*static_cast<std::string*>(join):"JOIN";
-    };
-    for(int n=2;n<=8;++n) for(int players=1;players<n;++players) {
+    auto draw=[&](int players,int seats,bool playing=false) {
         at<int>(room,0x14)=players;
-        at<int>(room,0x18)=n-players;
-        const int quality=onQuality(room,nullptr);
-        onSetRoom(cards,1,2,nullptr,n-players,nullptr,quality,nullptr);
-        assert(label==std::to_string(players)+"/"+std::to_string(n));
-    }
-    // A previous listing cannot leak into a later card.
-    onSetRoom(cards,1,2,nullptr,1,nullptr,3,nullptr);
-    assert(label=="3/4");
-    onQuality(room,nullptr);
-    onSetRoom(cards,1,2,nullptr,2,nullptr,3,nullptr);
-    assert(label=="2/4");
-    at<uint64_t>(room,0)=98;
-    at<int>(room,0x14)=1;
-    at<int>(room,0x18)=3;
-    discovery::stockRooms.insert(98);
-    onQuality(room,nullptr);
-    onSetRoom(cards,1,2,nullptr,3,nullptr,3,nullptr);
-    assert(action=="Unmodded" && label=="1/4");
-    discovery::clear();
-    onQuality(room,nullptr);
-    onSetRoom(cards,1,2,nullptr,3,nullptr,3,nullptr);
-    assert(action=="JOIN");
-    addr::hasRoomPing=true;
-    originalSetRoomWithPing=[](O,int,int,O,int free,O join,int,O ping,O){
-        assert(ping==&action);
-        label=std::to_string(4-free)+"/4";
-        action=join?*static_cast<std::string*>(join):"FULL";
+        at<int>(room,0x18)=seats-players;
+        browser::Page page;
+        assert(onQuality(room,nullptr)==3);
+        label=std::to_string(4-seats+players)+"/4";
+        action=playing?"Playing":players==seats?"FULL":"JOIN";
+        page.decorate(cards);
     };
-    at<int>(room,0x14)=8;
-    at<int>(room,0x18)=0;
+    for(int n=2;n<=8;++n) for(int players=1;players<=n;++players) {
+        draw(players,n);
+        assert(label==std::to_string(players)+"/"+std::to_string(n));
+        assert(action==(players==n?"FULL":"JOIN"));
+    }
+    draw(5,8,true);
+    assert(label=="5/8" && action=="Playing");
+    at<uint64_t>(room,0)=98;
+    discovery::stockRooms.insert(98);
+    draw(1,4);
+    assert(action=="Unmodded" && label=="1/4");
+    draw(4,4,true);
+    assert(action=="Unmodded" && label=="4/4");
+    discovery::clear();
+    draw(1,4);
+    assert(action=="JOIN");
     onQuality(room,nullptr);
-    onSetRoomWithPing(cards,1,2,nullptr,0,nullptr,3,&action,nullptr);
-    assert(label=="8/8" && action=="FULL");
-    addr::hasRoomPing=false;
+    assert(!browser::Page::active);
+    {
+        browser::Page page;
+        assert(page.rows.empty());
+        { browser::Page nested; onQuality(room,nullptr); }
+        assert(page.rows.empty() && browser::Page::active==&page);
+    }
     originalListing=[](O,bool visible,O,int players,int available,O) {
         assert(players==(visible?2:1) && available==2);
     };
@@ -119,6 +118,20 @@ void test() {
         Mock guest{false,n};
         publishCapacity(guest,rooms,123,4);
         assert(!guest.published && !guest.corrected && guest.shown==n);
+        guest.actual=n+1;
+        guest.advertised=std::to_string(n);
+        guest.shown=0;
+        publishCapacity(guest,rooms,123,4);
+        assert(guest.shown==n && !guest.corrected && !guest.published);
+        addr::listingLimits=true;
+        at<int>(rooms,0x30)=n+1;
+        Mock publicHost{true,n+1};
+        publishCapacity(publicHost,rooms,123,n);
+        assert(!publicHost.corrected && publicHost.shown==n && publicHost.published==n);
+        at<int>(rooms,0x30)=n;
+        publishCapacity(publicHost,rooms,123,n);
+        assert(publicHost.corrected==n && publicHost.published==n);
+        addr::listingLimits=false;
         for(bool match:{false,true}) {
             at<bool>(rooms,matchOffset)=match;
             publishStatus(guest,rooms,n);

@@ -134,6 +134,10 @@ struct Example {
         constexpr char exact[]="Scope.Head+<>c__DisplayClass7_0";
         assert(id.find("A.dll",inner,"<Jump>b__0",0)==rva);
         assert(id.find("A.dll",exact,"<Jump>b__0",0)==rva);
+        assert(id.arity("A.dll",exact,"<Jump>b__0")==0);
+        assert(id.arity("A.dll",exact,"Missing",true)==-1);
+        reject([&]{id.arity("A.dll",exact,"Missing");});
+        assert(id.hasField("A.dll",exact,"score") && !id.hasField("A.dll",exact,"other"));
         assert(id.find("A.dll","Scope.Head","<Open>b__#_0",0)==0x1f00);
         assert(id.endOf(0x1000)==rva && id.endOf(rva)==0x1f00);
         assert(id.fieldOffset("A.dll",exact,"score")==fieldOffset);

@@ -31,7 +31,7 @@ if (Test-Path -LiteralPath (Join-Path $root 'assets\Haru_Urara_Umamusume.png') -
 }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 New-Item -ItemType Directory -Force -Path $output | Out-Null
-$archive = Join-Path $output "VampirePartyCoopExpanded-1.1.2$suffix.zip"
+$archive = Join-Path $output "VampirePartyCoopExpanded-1.1.3$suffix.zip"
 $stream = [IO.File]::Open($archive, [IO.FileMode]::Create)
 try {
     $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)

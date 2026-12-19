@@ -12,8 +12,6 @@ void (*originalPresence)(O,O);
 void (*originalLeave)(O,O);
 void (*originalListing)(O,bool,O,int,int,O);
 int (*originalQuality)(O,O);
-void (*originalSetRoom)(O,int,int,O,int,O,int,O);
-void (*originalSetRoomWithPing)(O,int,int,O,int,O,int,O,O);
 constexpr char cheerKey[]="vp_cheer";
 struct CheerState {
     uint64_t lobby{},lastPoll{};
@@ -73,24 +71,34 @@ void publishStatus(Api& steam,O rooms,int limit) {
     if(!steam.presence("status",status.c_str())) log("Steam room status unavailable");
 }
 
+template<class Api>
+int advertisedSeats(Api& steam,uint64_t lobby) {
+    // Public rooms can have one extra Steam slot solely for discovery.
+    const auto cap=steam.data(lobby,"vp_max_players");
+    return cap.size()==1 && cap[0]>='2' && cap[0]<='8' ? cap[0]-'0' : steam.limit(lobby);
+}
+
 void onPresence(O rooms,O method) {
     originalPresence(rooms,method);
     // SteamRooms refreshes status on entry, member changes and match transitions.
     // Preserve the game's connect string, group ID and real member count.
     const uint64_t lobby=currentLobby(rooms);
     Steam steam;
-    if(lobby) {
-        const auto cap=steam.data(lobby,"vp_max_players");
-        const int seats=cap.size()==1 && cap[0]>='2' && cap[0]<='8' ? cap[0]-'0' : steam.limit(lobby);
-        publishStatus(steam,rooms,seats);
-    }
+    if(lobby) publishStatus(steam,rooms,advertisedSeats(steam,lobby));
 }
 
 template<class Api>
 void publishCapacity(Api& steam,O rooms,uint64_t lobby,int requested) {
     if(!lobby || currentLobby(rooms)!=lobby) return;
     const bool host=steam.owner(rooms);
-    int limit=steam.limit(lobby);
+    int limit=host ? steam.limit(lobby) : advertisedSeats(steam,lobby);
+    // Enter can publish the listing before returning. Preserve a discovery
+    // slot only when Steam and the game's own listing agree it was reserved.
+    if(host && addr::listingLimits && limit==requested+1) {
+        O listing=field(rooms,"listing");
+        int cached=offset(listing,"memberLimit");
+        if(cached>=0 && at<int>(listing,cached)==limit) limit=requested;
+    }
     // CreateLobby already receives the requested count. Check what Steam
     // accepted. Only the lobby owner may correct it or publish metadata.
     if(host && limit!=requested) {
@@ -137,41 +145,9 @@ void onListing(O rooms,bool visible,O host,int players,int freeSeats,O method) {
     originalListing(rooms,visible,host,players,freeSeats,method);
 }
 
-// DrawBrowse reads the quality of each PublicRoom immediately before
-// passing only its free-seat count to UiRoomGrid.SetRoom. Keep the two
-// counts together, since the visible rooms can have different limits.
-struct Listing {
-    int players{}, free{}, quality{};
-    bool stock{};
-};
-thread_local Listing pendingListing;
-
 int onQuality(O listing,O method) {
-    const int quality=originalQuality(listing,method);
-    pendingListing={at<int>(listing,addr::PublicRoom_Players),at<int>(listing,addr::PublicRoom_Slots),
-                    quality,discovery::isUnmodded(at<uint64_t>(listing,addr::PublicRoom_Lobby))};
-    return quality;
-}
-
-void onSetRoomWithPing(O grid,int index,int number,O host,int freeSeats,O join,int quality,O ping,O method) {
-    const Listing room=pendingListing;
-    pendingListing={};
-    const bool valid=room.free==freeSeats && room.quality==quality &&
-                     room.players>=1 && room.players<=8 && room.free>=0 && room.free<=8-room.players &&
-                     room.players+room.free>=2;
-    if(valid && room.stock) join=str("Unmodded");
-    if(addr::hasRoomPing) originalSetRoomWithPing(grid,index,number,host,freeSeats,join,quality,ping,method);
-    else originalSetRoom(grid,index,number,host,freeSeats,join,quality,method);
-    if(!valid) return;
-    const int limit=room.players+room.free;
-    if(limit==4) return; // the original label already matches
-    O cards=field(grid,"Cards");
-    if(index<0 || index>=len(cards)) return;
-    const auto text=std::to_string(room.players)+"/"+std::to_string(limit);
-    invoke(item(cards,index),"set_Text",{str(text.c_str())});
-}
-void onSetRoom(O grid,int index,int number,O host,int freeSeats,O join,int quality,O method) {
-    onSetRoomWithPing(grid,index,number,host,freeSeats,join,quality,nullptr,method);
+    browser::Page::capture(listing);
+    return originalQuality(listing,method);
 }
 }
 void steamCheer(bool hostTriggered) {
@@ -192,17 +168,16 @@ void installSteam() {
     hook(addr::SteamRooms_Leave,onLeaveSteam,originalLeave);
     hook(addr::SteamRooms_UpdatePresence,onPresence,originalPresence);
     hook(addr::PublicRoom_get_QualityIndex,onQuality,originalQuality);
-    if(addr::hasRoomPing) {
-        // Full public rooms reserve one Steam listing slot for discovery.
-        // No additional fighter can join. PublicFull and the host enforce N.
-        limitByte(addr::SteamListing_full,5,1);
+    if(addr::listingLimits) {
+        // Old listings use two constants. New listings add the public
+        // discovery slot at runtime. Both keep the in-game count at N.
+        if(addr::separateFullLimit) limitByte(addr::SteamListing_full,5,1);
         limitByte(addr::SteamListing_open,4);
         limitByte(addr::SteamListing_limit,4);
         limitByte(addr::SteamRooms_limit,4);
         // A guest has not received the host's seat count at this point.
         patch(addr::SteamRooms_joinLimit,4,8);
         patch(addr::SteamRooms_codeLimit,4,8);
-        hook(addr::UiRoomGrid_SetRoom,onSetRoomWithPing,originalSetRoomWithPing);
-    } else hook(addr::UiRoomGrid_SetRoom,onSetRoom,originalSetRoom);
+    }
 }
 }

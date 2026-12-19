@@ -9,7 +9,8 @@ namespace vp::binding {
 // Patterns begin and end on instruction boundaries. A ?? byte can cover
 // a relocated target or displacement. Only protocol discovery can capture
 // an immediate, which must agree across the three independent methods.
-inline size_t locate(std::span<const uint8_t> code,std::string_view text,size_t target,bool capture=false) {
+inline size_t locate(std::span<const uint8_t> code,std::string_view text,size_t target,bool capture=false,
+                     bool optional=false) {
     auto digit=[](char c) -> int {
         if(c>='0' && c<='9') return c-'0';
         if(c>='A' && c<='F') return c-'A'+10;
@@ -29,7 +30,7 @@ inline size_t locate(std::span<const uint8_t> code,std::string_view text,size_t 
         if(result!=std::string_view::npos) throw std::runtime_error("Ambiguous instruction pattern");
         result=i;
     }
-    if(result==std::string_view::npos) throw std::runtime_error("Required instructions changed");
+    if(result==std::string_view::npos && !optional) throw std::runtime_error("Required instructions changed");
     return result;
 }
 }

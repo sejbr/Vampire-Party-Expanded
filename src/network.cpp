@@ -228,6 +228,9 @@ void installNetwork() {
     limitByte(addr::NetSession_Dispatch_site2, 4);       // NetSession.Dispatch member count
     limitByte(addr::RoomState_Apply_site1, 2, -2);   // RoomState.Apply: member - 1 <= count - 2
     patch(addr::OnlineRoom_Names_site1, 4, maxMembers); // OnlineRoom.Names
+    // CheckConnections indexes links by peer ID, even when some of the
+    // original four peers have left. Reserve one entry per possible ID.
+    if(addr::connectionLinks) patch(addr::LockstepInput_links,4,maxMembers);
     patch(addr::RoomState_ctor_site1, 4, maxMembers); // RoomState names
     patch(addr::RoomState_ctor_site2, 4, maxMembers); // RoomState acknowledgements
     patch(addr::RoomState_ToBytes_site1, 4, maxMembers); // RoomState.ToBytes roster

@@ -1,5 +1,6 @@
 #pragma once
 #include "vp.hpp"
+#include "browser.hpp"
 
 namespace vp::join_guard {
 inline constexpr char reason[]="Incompatible unmodded game";
@@ -7,6 +8,7 @@ inline void (*browsePress)(O,O,O){};
 inline void (*joinPublic)(O,O,O){};
 inline void (*drawBrowse)(O,O){};
 inline bool (*getFull)(O,O){};
+inline bool (*getJoinable)(O,O){};
 inline thread_local unsigned drawing{};
 
 inline bool unmodded(O listing) {
@@ -57,7 +59,9 @@ inline void onDrawBrowse(O fe,O method) {
         Drawing(){++drawing;}
         ~Drawing(){--drawing;}
     } scope;
+    browser::Page page;
     drawBrowse(fe,method);
+    page.decorate(fe);
 }
 
 inline bool onFull(O listing,O method) {
@@ -70,6 +74,16 @@ inline bool onFull(O listing,O method) {
     // Stop here for all stock rooms. Redraw only after BrowsePress returns.
     Selection::active->blocked=true;
     return true;
+}
+
+inline bool onJoinable(O listing,O method) {
+    // The game now also excludes matches in progress. Preserve its decision
+    // for compatible rooms and all calls outside manual browser interaction.
+    const bool allowed=getJoinable(listing,method);
+    if((!drawing && !Selection::active) || !unmodded(listing)) return allowed;
+    if(drawing) return true;
+    Selection::active->blocked=true;
+    return false;
 }
 
 inline void onBrowsePress(O fe,O device,O method) {
@@ -97,9 +111,10 @@ inline void onJoinPublic(O room,O selected,O method) {
 inline void install() {
     hook(addr::FrontEnd_BrowsePress,onBrowsePress,browsePress);
     hook(addr::OnlineRoom_JoinPublic,onJoinPublic,joinPublic);
-    if(addr::hasRoomPing) {
-        hook(addr::FrontEnd_DrawBrowse,onDrawBrowse,drawBrowse);
+    hook(addr::FrontEnd_DrawBrowse,onDrawBrowse,drawBrowse);
+    if(addr::hasJoinable)
+        hook(addr::PublicRoom_get_Joinable,onJoinable,getJoinable);
+    else if(addr::hasFull)
         hook(addr::PublicRoom_get_Full,onFull,getFull);
-    }
 }
 }

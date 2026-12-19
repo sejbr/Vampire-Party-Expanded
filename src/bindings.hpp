@@ -10,12 +10,25 @@ namespace vp {
 inline void bindGame(uintptr_t image,const std::filesystem::path& metadata) {
     using namespace addr;
     MethodIndex index(image,metadata);
-    hasRoomPing=index.arity("VampireParty.UI.dll","VampireParty.UI.UiRoomGrid","SetRoom")==7;
+    constexpr auto steam="VampireParty.Steam.dll";
+    constexpr auto room="VampireParty.Steam.PublicRoom";
+    const int reader=index.arity(steam,room,"Read");
+    if(reader!=6 && reader!=8)
+        throw std::runtime_error("PublicRoom.Read has an unsupported signature ("+std::to_string(reader)+" arguments)");
+    readIncludesFull=reader==8;
+    hasFull=index.arity(steam,room,"get_Full",true)>=0;
+    hasJoinable=index.arity(steam,room,"get_Joinable",true)>=0;
+    hasBrowseHost=index.arity("VampireParty.UI.dll","VampireParty.UI.FrontEnd","get_OfferPublicHost",true)==0;
+    listingLimits=index.hasField(steam,"VampireParty.Steam.SteamListing","memberLimit");
+    constexpr auto net="VampireParty.Net.dll";
+    constexpr auto input="VampireParty.Net.LockstepInput";
+    connectionLinks=index.hasField(net,input,"links");
     nativeProtocol=0;
-    auto site=[&](Rva entry,std::string_view pattern,size_t target,bool capture=false) -> Rva {
+    auto site=[&](Rva entry,std::string_view pattern,size_t target,bool capture=false,bool optional=false) -> Rva {
         const auto size=index.endOf(entry)-entry;
         std::span<const uint8_t> body(reinterpret_cast<const uint8_t*>(image+entry),size);
-        const size_t start=binding::locate(body,pattern,target,capture);
+        const size_t start=binding::locate(body,pattern,target,capture,optional);
+        if(start==std::string_view::npos) return 0;
         // A byte string inside an operand must not be used as an instruction.
         const size_t end=start+pattern.size()/2;
         size_t pos=0;
@@ -56,6 +69,18 @@ inline void bindGame(uintptr_t image,const std::filesystem::path& metadata) {
         if(offset<16 || offset>1024*1024) throw std::runtime_error("Invalid instance field");
         return offset;
     };
+    auto linksAllocation=[&](Rva ctor) {
+        // Check both the array store and write barrier against the named
+        // field. A different four-element allocation must never match.
+        auto capacity=site(ctor,"BA04000000488B0D????????E8????????488D8B????????488983????????",1);
+        const int offset=field(net,input,"links");
+        for(int displacement:{19,26}) {
+            int actual{};
+            std::memcpy(&actual,reinterpret_cast<const void*>(image+capacity+displacement),sizeof actual);
+            if(actual!=offset) throw std::runtime_error("Connection array field changed");
+        }
+        return capacity;
+    };
     const char* current="metadata";
     try {
 #define VP_BIND(id, expression) current=#id; id=expression;
@@ -63,6 +88,7 @@ inline void bindGame(uintptr_t image,const std::filesystem::path& metadata) {
 #include "targets.hpp"
 #undef VP_OFFSET
 #undef VP_BIND
+        separateFullLimit=SteamListing_full!=0;
         // The side flag lives in padding used by the inline team comparisons.
         current="Body padding";
         const char* body="VampireParty.Gameplay.Match.Body";
@@ -74,6 +100,8 @@ inline void bindGame(uintptr_t image,const std::filesystem::path& metadata) {
     } catch(const std::exception& e) {
         throw std::runtime_error(std::string(current)+": "+e.what());
     }
+    log("Lobby reader: %d arguments, join check: %s, Steam listing: %s",reader,
+        hasJoinable?"Joinable":hasFull?"Full":"direct",!listingLimits?"classic":SteamListing_full?"full only":"public");
     log("Resolved game methods and fields. FrontEnd.get_Ready limit at %08X, native protocol %u",
         FrontEnd_get_Ready_site1,unsigned(nativeProtocol));
 }

@@ -303,14 +303,14 @@ class MethodIndex {
         }
         return names.empty();
     }
-    U32 ordinal(U32 id,Name field) const {
+    U32 ordinal(U32 id,Name field,bool optional=false) const {
         auto t=types[id];
         U32 result=missing;
         for(U32 n=0;n<t.fields;++n) if(name(fields[t.field+n].name)==field) {
             if(result!=missing) throw std::runtime_error("Ambiguous field "+std::string(field));
             result=n;
         }
-        if(result==missing) throw std::runtime_error("Missing field "+std::string(field));
+        if(result==missing && !optional) throw std::runtime_error("Missing field "+std::string(field));
         return result;
     }
 
@@ -324,7 +324,7 @@ public:
     MethodIndex& operator=(const MethodIndex&)=delete;
 
     // Choose the correct calling convention from the actual method signature.
-    int arity(const char* assembly,const char* fullClassName,const char* method) const {
+    int arity(const char* assembly,const char* fullClassName,const char* method,bool optional=false) const {
         const auto t=types[typeId(module(assembly),fullClassName)];
         int result=-1;
         for(U32 i=0;i<t.methods;++i) {
@@ -333,7 +333,7 @@ public:
             if(result!=-1) throw std::runtime_error(std::string("Ambiguous method ")+method);
             result=m.argc;
         }
-        if(result<0) throw std::runtime_error(std::string("Missing method ")+method);
+        if(result<0 && !optional) throw std::runtime_error(std::string("Missing method ")+method);
         return result;
     }
 
@@ -377,6 +377,9 @@ public:
                 return next==entries.end() || base+*next>r.end ? U32(r.end-base) : *next;
         }
         throw std::runtime_error("Unknown IL2CPP method boundary");
+    }
+    bool hasField(const char* assembly,const char* fullClassName,const char* fieldName) const {
+        return ordinal(typeId(module(assembly),fullClassName),fieldName,true)!=missing;
     }
     int fieldIndex(const char* assembly,const char* fullClassName,const char* fieldName) const {
         return int(ordinal(typeId(module(assembly),fullClassName),fieldName));

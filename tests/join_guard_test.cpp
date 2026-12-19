@@ -1,11 +1,8 @@
 #include "../src/vp.hpp"
+#include "../src/discovery.hpp"
 #include <cassert>
 #include <cstdio>
 
-namespace vp::discovery {
-inline bool visible=true;
-inline bool isUnmodded(uint64_t lobby) { return visible && lobby==0x100000001ull; }
-}
 #include "../src/join_guard.hpp"
 
 namespace vp {
@@ -14,6 +11,7 @@ O current=screen;
 int shift{},joins{},refreshes{},ends{};
 std::string message;
 O front(){return current;}
+O field(O,const char*){return nullptr;}
 void log(const char*,...){}
 void put(O o,int i,O v){at<O>(o,i)=v;}
 O str(const char* value) { message=value; return &message; }
@@ -56,7 +54,7 @@ void registerHook(Rva site,O,O*) {
     if(registered==0) assert(site==addr::FrontEnd_BrowsePress);
     if(registered==1) assert(site==addr::OnlineRoom_JoinPublic);
     if(registered==2) assert(site==addr::FrontEnd_DrawBrowse);
-    if(registered==3) assert(site==addr::PublicRoom_get_Full);
+    if(registered==3) assert(site==(addr::hasJoinable?addr::PublicRoom_get_Joinable:addr::PublicRoom_get_Full));
     ++registered;
 }
 void draw(O fe,O method) {
@@ -74,7 +72,7 @@ void pressNew(O fe,O device,O method) {
     press(fe,device,method);
 }
 void fullRoomTests() {
-    addr::hasRoomPing=true;
+    addr::hasFull=true;
     registered=0;
     join_guard::install();
     assert(registered==4);
@@ -102,7 +100,7 @@ void fullRoomTests() {
     at<int>(selected,addr::PublicRoom_Slots)=0;
     join_guard::onBrowsePress(screen,selected,screen);
     assert(refreshes==2 && !attempted && buttons==3);
-    discovery::visible=false;
+    discovery::clear();
     at<int>(screen,28+shift)=7;
     join_guard::onDrawBrowse(screen,screen);
     join_guard::onBrowsePress(screen,selected,screen);
@@ -113,9 +111,10 @@ void fullRoomTests() {
     assert(joins==1 && attempted==1 && refreshes==2);
 }
 void test() {
-    addr::hasRoomPing=false;
+    addr::hasFull=false;
     join_guard::install();
-    assert(registered==2);
+    assert(registered==3);
+    discovery::stockRooms.insert(0x100000001ull);
     join_guard::browsePress=press;
     join_guard::joinPublic=join;
     for(int pass=1;pass<=2;++pass){
@@ -142,6 +141,33 @@ void test() {
     assert(joins==2 && refreshes==3 && ends==1);
     current=screen;
     fullRoomTests();
+    addr::hasJoinable=true;
+    registered=0;
+    join_guard::install();
+    assert(registered==4);
+    join_guard::getJoinable=[](O entry,O){return !at<bool>(entry,28) && at<int>(entry,24)>0;};
+    join_guard::browsePress=[](O fe,O entry,O method){
+        if(join_guard::onJoinable(entry,nullptr)) press(fe,entry,method);
+    };
+    join_guard::drawBrowse=[](O,O){if(join_guard::onJoinable(selected,nullptr)) ++buttons;};
+    discovery::stockRooms.insert(0x100000001ull);
+    at<uint64_t>(selected,0)=0x100000001ull;
+    refreshes=joins=buttons=0;
+    for(bool playing:{false,true}) for(int free:{0,1}) {
+        at<bool>(selected,28)=playing;
+        at<int>(selected,24)=free;
+        assert(join_guard::onJoinable(selected,nullptr)==(!playing && free>0));
+        join_guard::onDrawBrowse(screen,screen);
+        join_guard::onBrowsePress(screen,selected,screen);
+        assert(!joins && message==join_guard::reason);
+    }
+    assert(refreshes==4 && buttons==4);
+    at<uint64_t>(selected,0)=1;
+    join_guard::onBrowsePress(screen,selected,screen);
+    assert(!joins && refreshes==4);
+    at<bool>(selected,28)=false;
+    join_guard::onBrowsePress(screen,selected,screen);
+    assert(joins==1);
     puts("Browse rejects full and open unmodded rooms, preserves selection and forwards compatible joins.");
 }
 }

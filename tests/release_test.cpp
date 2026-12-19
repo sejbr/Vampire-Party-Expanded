@@ -13,31 +13,31 @@ std::string field(std::string text) {
 
 int main() {
     const std::string base=R"("AppState" { "appid" "5711280" "TargetBuildID" "99999999" )";
-    assert(installedBuild(base+R"("buildid" "27533913" })")==testedBuild);
-    assert(installedBuild(base+R"("buildid" "27533914" })")==testedBuild+1);
+    assert(installedBuild(base+R"("buildid" "27534850" })")==testedBuild);
+    assert(installedBuild(base+R"("buildid" "27534851" })")==testedBuild+1);
     assert(installedBuild(base+R"("other" { "buildid" "99999999" } })")==0);
-    assert(installedBuild(base+R"("buildid" "27533913x" })")==0);
+    assert(installedBuild(base+R"("buildid" "27534850x" })")==0);
     assert(installedBuild(base+R"("buildid" "18446744073709551616" })")==0);
     assert(installedBuild(R"("AppState" { "appid" "8" "buildid" "99999999" })")==0);
     assert(installedBuild("")==0);
-    assert(installedBuild("\xEF\xBB\xBF"+base+"\r\n\t\"buildid\"\t\t\"27533913\"\r\n}")==testedBuild);
+    assert(installedBuild("\xEF\xBB\xBF"+base+"\r\n\t\"buildid\"\t\t\"27534850\"\r\n}")==testedBuild);
 
     std::string prefix=field("6000.3.26f1")+field("1.0")+field("1.0");
-    for(auto number:{"1.0.8","1.0.10","1.2.0","2.0.0.1"})
+    for(auto number:{"1.0.9","1.0.10","1.2.0","2.0.0.1"})
         assert(productVersion(prefix+field(number))==number);
     assert(productVersion(field("9.0.0")).empty());
     assert(productVersion(prefix+field("1.0.9").substr(0,7)).empty());
-    assert(productVersion(prefix+field("1.0.8broken")).empty());
+    assert(productVersion(prefix+field("1.0.9broken")).empty());
     for(auto malformed:{"","alpha","1","1.0.","1..6","1.-1.6","1.0.6.1.1","1.99999999999.0"})
         assert(!parseVersion(malformed));
-    const Installed silent[]={{},{testedBuild,"1.0.8"},{27518159,"1.0.6"},
-                              {0,"1.0.8.0"},{testedBuild,"unknown"}};
+    const Installed silent[]={{},{testedBuild,"1.0.9"},{27518159,"1.0.6"},
+                              {0,"1.0.9.0"},{testedBuild,"unknown"}};
     for(auto& game:silent) {
         assert(warning(game,true).empty());
         assert(warning(game,false).empty());
     }
-    const Installed newer[]={{testedBuild+1,"1.0.8"},{0,"1.0.10"},{testedBuild,"1.0.9"},
-                             {testedBuild+1,""},{0,"1.0.8.1"},{0,"1.1"},{0,"2.0.0"}};
+    const Installed newer[]={{testedBuild+1,"1.0.9"},{0,"1.0.10"},{testedBuild,"1.0.11"},
+                             {testedBuild+1,""},{0,"1.0.9.1"},{0,"1.1"},{0,"2.0.0"}};
     for(auto& game:newer) {
         assert(warning(game,true).find(L"mod is running")!=std::wstring::npos);
         assert(warning(game,false).find(L"could not start")!=std::wstring::npos);

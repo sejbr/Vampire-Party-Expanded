@@ -14,7 +14,9 @@ using Rva = uint32_t;
 // Production starts unbound. Standalone tests use distinct synthetic method
 // IDs and fixture layouts so no installed copy of the game is needed.
 namespace addr {
-inline bool hasRoomPing{};
+// Detect the reader, join rules and lobby limits independently.
+inline bool readIncludesFull{}, hasFull{}, hasJoinable{}, listingLimits{};
+inline bool separateFullLimit{}, connectionLinks{}, hasBrowseHost{};
 inline uint8_t nativeProtocol=11;
 #ifdef VP_UNIT_TEST
 #define VP_BIND(id, expression) inline constexpr Rva id = __LINE__ * 8;

@@ -1,4 +1,5 @@
 #include "teams.hpp"
+#include "browser.hpp"
 
 namespace vp {
 namespace {
@@ -94,9 +95,12 @@ void drawList(O fe, O title, O items, O message, int layout, O method) {
     // DrawOnline builds ValueTuple<string,string,bool>[] with Host first
     // in the classic layout. OnlineBeta starts with Quick Play, then Host
     // and Host Public. Keep Quick Play and Browse unchanged.
-    if (layout == onlineLayout || layout == onlineBetaLayout) {
+    // Newer browsers can add Host Public Game next to Refresh.
+    const bool browseHost=(layout==0 || layout==4) && len(items)==2 &&
+        addr::hasBrowseHost && browser::Page::active;
+    if (layout == onlineLayout || layout == onlineBetaLayout || browseHost) {
         const int first = layout == onlineLayout ? 0 : 1;
-        const int last = layout == onlineLayout ? 0 : 2;
+        const int last = layout == onlineBetaLayout ? 2 : first;
         for (int i = first; i <= last && i < len(items); ++i) {
             const int value = 0x28 + i * 0x18;
             if (!obj(items, value)) {

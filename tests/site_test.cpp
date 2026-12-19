@@ -15,6 +15,8 @@ int main() {
     };
     reject(moved,"BA05000000E8????????",1);
     reject(moved,"9090",0);
+    assert(locate(moved,"BA05000000E8????????",1,false,true)==std::string_view::npos);
+    try {locate(moved,"9090",0,false,true);assert(false);} catch(const std::runtime_error&) {}
     reject(moved,pattern,6);
     reject(moved,pattern,10);
     reject(moved,"BA0",0);

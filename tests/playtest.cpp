@@ -89,7 +89,7 @@ void screenshot(const char* label) {
     fn<void(*)(O,O)>(addr::ScreenCapture_CaptureScreenshot)(str(label),nullptr);
 }
 void done() {fn<void(*)(int,O)>(addr::Application_Quit)(0,nullptr);}
-// Render two local sample rows using the game's own grid. The rejection
+// Render local sample rows using the game's own grid. The rejection
 // exercise has no transport and never issues a Steam join.
 bool mockBrowse(O fe) {
     O type=klass("VampireParty.Steam.dll","VampireParty.Steam","PublicRoom");
@@ -104,15 +104,17 @@ bool mockBrowse(O fe) {
     const auto version=discovery::modVersion();
     log("Browse test: mod %s, stock %s",version.c_str(),discovery::stockVersion().c_str());
     if(!discovery::checkVersion() || !discovery::recordVersion(1,discovery::stockVersion())) return false;
-    O rows=arrayNew(type,2);
+    const int count=addr::hasJoinable?3:2;
+    O rows=arrayNew(type,count);
     if(!rows) return false;
-    for(int i=0;i<2;++i) {
+    for(int i=0;i<count;++i) {
         int start=0x20+i*40;
         at<uint64_t>(rows,start+addr::PublicRoom_Lobby)=i+1;
-        put(rows,start+8,str(i?"Modded test":"Standard test"));
-        at<int>(rows,start+addr::PublicRoom_Players)=i?5:1;
-        at<int>(rows,start+addr::PublicRoom_Slots)=3;
-        at<int>(rows,start+28)=42;
+        put(rows,start+8,str(i==2?"In progress":i?"Modded test":"Standard test"));
+        at<int>(rows,start+addr::PublicRoom_Players)=i==2?4:i?5:1;
+        at<int>(rows,start+addr::PublicRoom_Slots)=i==2?2:3;
+        if(i==2) at<bool>(rows,start+addr::PublicRoom_Playing)=true;
+        at<int>(rows,start+addr::PublicRoom_Ping)=42;
     }
     at<int>(fe,menu)=5;
     at<int>(fe,first)=0;
