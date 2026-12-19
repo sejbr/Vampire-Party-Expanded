@@ -1,0 +1,12 @@
+/build/
+/dist/
+/assets/
+/verification/
+/third_party/ual/*.dll
+/.vs/
+*.user
+*.pdb
+*.obj
+*.asi
+*.log
+*.ini

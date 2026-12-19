@@ -1,0 +1,4 @@
+// The source-only build draws a trophy without a bitmap resource.
+#ifdef VP_WITH_ART
+721 RCDATA "assets\\Haru_Urara_Umamusume.png"
+#endif
