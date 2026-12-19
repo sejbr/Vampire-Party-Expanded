@@ -23,15 +23,16 @@ These local matches featured one human player and seven CPUs. Select any screens
 
 ## Install from the ZIP
 
-Close the game. Use Steam's **Manage → Browse local files** for Vampire Party. Put the runtime files directly beside **VampireParty.exe**.
+Download `Vampire-Party-Expanded-v1.1.1-win64.zip` from **Releases → Assets**. **The ZIP includes Ultimate ASI Loader as `version.dll`.** No separate loader download is needed.
 
-| File | Purpose |
-|---|---|
-| `PartyExpanded.asi` | Required mod plugin |
-| `version.dll` | ASI loader for a fresh install |
-| `PartyExpanded-Haru.wav` | Optional music for the Easter egg |
+1. Close Vampire Party.
+2. In your Steam library, right-click Vampire Party and choose **Manage → Browse local files**.
+3. Copy the files from the ZIP into the folder containing `VampireParty.exe`.
+   - **Fresh install** — Copy both `PartyExpanded.asi` and `version.dll`.
+   - **Upgrading from 1.1.0 or already using a compatible ASI loader** — Copy only `PartyExpanded.asi`. Keep your existing loader and settings.
+4. Launch the game through Steam.
 
-**Upgrading from 1.1.0** requires replacing only `PartyExpanded.asi`. Keep the loader, settings and optional audio. A ZIP ending in `-plugin.zip` requires an existing ASI loader. For a fresh install with a plugin-only archive, use the x64 build of [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.3). Copy its x64 `dinput8.dll` beside the executable as `version.dll`. Preserve any existing loader until compatibility is confirmed.
+If another mod already installed `version.dll`, check its compatibility before replacing it.
 
 ## Play
 
@@ -91,7 +92,7 @@ This release uses network version **111** to transmit the host's split. Everyone
 
 Start the game through Steam. Check `PartyExpanded.log` beside the game for the activation result, room limit and arena scale. If settings revert after restarting, check write access to the game directory.
 
-To uninstall, close the game and remove **PartyExpanded.asi** and **PartyExpanded-Haru.wav**. Remove the supplied **version.dll** if no other mod uses it. You can also remove `PartyExpanded.ini` and `PartyExpanded.log`. The mod leaves the original game binaries and assets in place.
+To uninstall, close the game and remove `PartyExpanded.asi`. Remove the bundled `version.dll` only if you installed it with this mod and no other mod uses it. You can also remove `PartyExpanded.ini`, `PartyExpanded.log` and any optional `PartyExpanded-Haru.wav` you added. The mod leaves the original game binaries and assets in place.
 
 ## Verification and limits
 
@@ -114,7 +115,7 @@ The optional second argument `playtest` builds an automated test plugin that dri
 
 ### Optional local files
 
-- To include the loader in the ZIP, put the x64 NoPDB DLL from [Ultimate ASI Loader v10.1.3](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.3) at `third_party/ual/version.dll` before packaging. The script verifies this dependency before bundling it.
+- To bundle the loader in a custom build, copy the x64 NoPDB `dinput8.dll` from [Ultimate ASI Loader v10.1.3](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.3) to `third_party/ual/version.dll` before packaging. The script verifies the DLL before bundling it.
 - To customize the celebration, provide a transparent PNG at `assets/Haru_Urara_Umamusume.png` before building. The layout fits a portrait around 240 × 400 pixels. Add a short PCM WAV at `assets/PartyExpanded-Haru.wav` before packaging for music.
 
 The plugin links [MinHook v1.3.4](https://github.com/TsudaKageyu/minhook/tree/v1.3.4). See the license notices under `third_party` for MinHook and the optional loader. Only include media suitable for redistribution in a public release.
