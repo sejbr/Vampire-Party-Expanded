@@ -2,11 +2,24 @@
 
 This unofficial Windows x64 mod adds parties of **2–8 players**, up to seven CPUs, adjustable teams and larger arenas. The tested game is **Vampire Party 1.0.6**, Steam build **27518159**. Use the same game and mod versions on all PCs, even for four players.
 
+[Installation](#install-from-the-zip) · [How to play](#play) · [Screenshots](#screenshots)
+
 ### Game updates
 
 The mod tries to start on any game version. A newer installed Steam build or game version triggers a warning at launch. Dismiss it with **OK**. The notice reports whether the mod started. Missing version information does not prevent startup.
 
 The mod changes game code in memory at specific addresses. It checks the required patch locations before applying any changes. If those instructions have moved or changed, the mod can remain inactive. Even if it loads, a game update can introduce unexpected behavior or crashes. Check `PartyExpanded.log` next to the executable for details.
+
+## Screenshots
+
+These local matches featured one human player and seven CPUs. Select any screenshot to view it at full size.
+
+[![Eight fighters on the expanded Green Acres arena with all eight HUD panels visible](docs/screenshots/green-acres.jpg)](docs/screenshots/green-acres.jpg)
+
+| Free-for-all | 4v4 |
+|---|---|
+| [![Fighter selection with eight color-coded slots](docs/screenshots/fighter-select.jpg)](docs/screenshots/fighter-select.jpg) | [![Fighter selection with four slots each for Team Red and Team Blue](docs/screenshots/4v4-fighter-select.jpg)](docs/screenshots/4v4-fighter-select.jpg) |
+| [![Eight fighters on both levels of Inlaid Library](docs/screenshots/inlaid-library.jpg)](docs/screenshots/inlaid-library.jpg) | [![Team Blue wins 153–83 with all eight individual scores shown](docs/screenshots/4v4-results.jpg)](docs/screenshots/4v4-results.jpg) |
 
 ## Install from the ZIP
 
