@@ -128,7 +128,7 @@ bool mockBrowse(O fe) {
 }
 void match(O c,O method) {
     controllerUpdate(c,method);
-    O sim=obj(c,0x128);
+    O sim=obj(c,addr::MatchController_sim);
     if(!sim) return;
     ++gameFrames;
     if(gameFrames==1) {

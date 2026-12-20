@@ -134,6 +134,7 @@ struct Example {
         constexpr char exact[]="Scope.Head+<>c__DisplayClass7_0";
         assert(id.find("A.dll",inner,"<Jump>b__0",0)==rva);
         assert(id.find("A.dll",exact,"<Jump>b__0",0)==rva);
+        assert(id.find("A.dll","Scope.Head+<>c__DisplayClass#_#","<Jump>b__#",0)==rva);
         assert(id.arity("A.dll",exact,"<Jump>b__0")==0);
         assert(id.arity("A.dll",exact,"Missing",true)==-1);
         reject([&]{id.arity("A.dll",exact,"Missing");});
@@ -163,6 +164,16 @@ int main() {
     assert(concrete.find("A.dll","Scope.Head","Value",0)==0x1000);
     Example second(0x1d90,96);
     second.check(0x1d90,96);
+    // The target is inspected, never called. A new parameter must not
+    // hide a unique body, and multiple candidates must still be rejected.
+    put(second.md,Example::methods+60+28,U16(6));
+    second.store();
+    {
+        vp::MethodIndex changed(second.base,second.path);
+        assert(changed.find("A.dll",Example::inner,"<Jump>b__0",-1)==0x1d90);
+        reject([&]{changed.find("A.dll",Example::inner,"<Jump>b__0",5);});
+    }
+    put(second.md,Example::methods+60+28,U16(0));
     put(second.md,Example::methods+90,second.generatedMethod);
     second.store();
     reject([&]{

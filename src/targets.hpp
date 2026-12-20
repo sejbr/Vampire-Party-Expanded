@@ -29,7 +29,9 @@ VP_BIND(GameFlow_Update, index.find("VampireParty.App.dll", "VampireParty.App.Ga
 VP_BIND(OnlineRoom_Begin, index.find("VampireParty.App.dll", "VampireParty.App.OnlineRoom", "Begin", 4))
 VP_BIND(OnlineRoom_ExitRoom, index.find("VampireParty.App.dll", "VampireParty.App.OnlineRoom", "ExitRoom", 2))
 VP_BIND(OnlineRoom_Names, index.find("VampireParty.App.dll", "VampireParty.App.OnlineRoom", "Names", 0))
-VP_BIND(LockstepInput_ctor, connectionLinks?index.find(net,input,".ctor",5,"session,setup,delay,match,local"):0)
+// We inspect the allocation, never call this constructor. Its parameters
+// can change. Require a unique body and verify both references to links.
+VP_BIND(LockstepInput_ctor, connectionLinks?index.find(net,input,".ctor",-1):0)
 VP_BIND(LockstepInput_links, connectionLinks?linksAllocation(LockstepInput_ctor):0)
 VP_BIND(OnlineRoom_Names_site1, site(OnlineRoom_Names, "84C00F84????????BA04000000488B0D????????", 9))
 VP_BIND(GroundDrift_CreateRules, index.find("VampireParty.Arenas.dll", "VampireParty.Arenas.GroundDrift", "CreateRules", 1))
@@ -285,7 +287,7 @@ VP_BIND(MatchSim_SameTeam_site2, site(MatchSim_SameTeam, "74??8B4A10418B401083E1
 VP_BIND(SteamRooms_SetListing, index.find("VampireParty.Steam.dll", "VampireParty.Steam.SteamRooms", "SetListing", 4))
 VP_BIND(SteamRooms_DiscoverRequest, index.find("VampireParty.Steam.dll", "VampireParty.Steam.SteamRooms+<>c__DisplayClass#_0", "<Discover>b__0", 1))
 VP_BIND(SteamRooms_DiscoverResults, index.find("VampireParty.Steam.dll", "VampireParty.Steam.SteamRooms+<>c__DisplayClass#_0", "<Discover>b__1", 2))
-VP_BIND(OnlineRoom_BrowseCallback, index.find("VampireParty.App.dll", "VampireParty.App.OnlineRoom+<>c__DisplayClass#_0", "<Browse>b__0", 2))
+VP_BIND(OnlineRoom_BrowseCallback, index.find("VampireParty.App.dll", "VampireParty.App.OnlineRoom+<>c__DisplayClass#_#", "<Browse>b__#", 2, "rooms,error"))
 VP_BIND(SteamMatchmaking_AddRequestLobbyListStringFilter, index.find("com.rlabrecque.steamworks.net.dll", "Steamworks.SteamMatchmaking", "AddRequestLobbyListStringFilter", 3))
 VP_BIND(RoomCode_get_CurrentVersion, index.find("VampireParty.Net.dll", "VampireParty.Net.RoomCode", "get_CurrentVersion", 0))
 VP_BIND(FrontEnd_BrowsePress, index.find("VampireParty.UI.dll", "VampireParty.UI.FrontEnd", "BrowsePress", 1))
@@ -295,6 +297,13 @@ VP_OFFSET(PublicRoom_Lobby, 0, field("VampireParty.Steam.dll", "VampireParty.Ste
 VP_OFFSET(PublicRoom_Ping, 0x1C, field(steam,room,"pingMs") - 16)
 VP_OFFSET(PublicRoom_Playing, 0x1C, hasJoinable?field(steam,room,"Playing") - 16:-1)
 #endif
+VP_OFFSET(MatchHud_handDevice, 0x20, field("VampireParty.UI.dll","VampireParty.UI.MatchHud","handDevice"))
+VP_OFFSET(MatchHud_handPos, 0x28, field("VampireParty.UI.dll","VampireParty.UI.MatchHud","handPos"))
+VP_OFFSET(MatchHud_handPlaced, 0x30, field("VampireParty.UI.dll","VampireParty.UI.MatchHud","handPlaced"))
+VP_OFFSET(MatchHud_handModels, 0x38, field("VampireParty.UI.dll","VampireParty.UI.MatchHud","handModels"))
+VP_OFFSET(MatchHud_lastLevels, 0x58, field("VampireParty.UI.dll","VampireParty.UI.MatchHud","lastLevels"))
+VP_OFFSET(MatchHud_ui, 0x98, field("VampireParty.UI.dll","VampireParty.UI.MatchHud","ui"))
+VP_OFFSET(MatchHud_boundSim, 0xC8, field("VampireParty.UI.dll","VampireParty.UI.MatchHud","boundSim"))
 VP_OFFSET(MatchHud_tallyEntries, 0xD8, field("VampireParty.UI.dll","VampireParty.UI.MatchHud","tallyEntries"))
 #ifdef VP_PLAYTEST
 VP_BIND(MatchSim_get_TickCount, index.find("VampireParty.Gameplay.dll", "VampireParty.Gameplay.Match.MatchSim", "get_TickCount", 0))

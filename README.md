@@ -1,6 +1,6 @@
-# Vampire Party Expanded 1.1.3
+# Vampire Party Expanded 1.1.4
 
-This unofficial Windows x64 mod adds parties of **2–8 players**, up to seven CPUs, adjustable teams and larger arenas. Tested with **Vampire Party 1.0.9** (Steam build **27534850**), **1.0.8** (build **27533913**) and **1.0.7** (build **27531002**). Use the same game and mod versions on all PCs, even for four players.
+This unofficial Windows x64 mod adds parties of **2–8 players**, up to seven CPUs, adjustable teams and larger arenas. Tested with **Vampire Party 1.0.12** (Steam build **27539078**). The mod also passed offline compatibility checks on 1.0.9, 1.0.8 and 1.0.7. Use the same game and mod versions on all PCs, even for four players.
 
 [Installation](#install-from-the-zip) · [How to play](#play) · [Server browser](#server-browser) · [Screenshots](#screenshots)
 
@@ -35,7 +35,7 @@ These local matches featured one human player and seven CPUs.
 
 ## Install from the ZIP
 
-If you already use the 1.1.2 launcher, open it and choose **Update and play**. For a manual install, download `Vampire-Party-Expanded-v1.1.3-win64.zip` from **Releases → Assets**. **The ZIP includes Ultimate ASI Loader as `version.dll`.** No separate loader download is needed.
+If you already use the launcher, open it and choose **Update and play**. For a manual install, download `Vampire-Party-Expanded-v1.1.4-win64.zip` from **Releases → Assets**. **The ZIP includes Ultimate ASI Loader as `version.dll`.** No separate loader download is needed.
 
 1. Close Vampire Party.
 2. In your Steam library, right-click Vampire Party and choose **Manage → Browse local files**.
@@ -109,7 +109,7 @@ The mod adapts collision, navigation, camera framing, props and stage-specific h
 
 ### Steam
 
-**Browse Rooms** shows compatible expanded rooms and unmodded rooms running the same game version. Check the occupancy on each card, such as **5/8**. Selecting a room marked **Unmodded** displays **Incompatible unmodded game** and keeps you in the browser. **Quick Play** searches for compatible modded rooms only.
+**Browse Rooms** shows compatible expanded rooms and unmodded rooms running the same game version. Check the occupancy on each card, such as **5/8**. On 1.0.12 the browser keeps track of unmodded rooms across all search passes. Selecting a room marked **Unmodded** displays **Incompatible unmodded game** and keeps you in the browser. **Quick Play** searches for compatible modded rooms only.
 
 The host sets the [Steam lobby member limit](https://partner.steamgames.com/doc/api/ISteamMatchmaking#CreateLobby) at creation and checks it on entry. The mod also sends `vp_max_players` in lobby data and [Rich Presence](https://partner.steamgames.com/doc/api/ISteamFriends#SetRichPresence). The status text includes the capacity, for example **In a room (8 seats)**. Display of these fields depends on the Steam client. The standard `steam_player_group_size` tracks actual connected members. CPUs and extra controllers share the same eight in-game seats without inflating the Steam member count.
 

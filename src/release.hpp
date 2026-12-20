@@ -12,8 +12,8 @@
 
 namespace vp::release {
 constexpr char modVersion[]=VP_MOD_VERSION;
-constexpr char testedVersion[]="1.0.9";
-constexpr uint64_t testedBuild=27534850;
+constexpr char testedVersion[]="1.0.12";
+constexpr uint64_t testedBuild=27539078;
 using Version=std::array<uint32_t,4>;
 
 // Compare numeric components, including multi-digit patches and optional revisions.

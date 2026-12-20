@@ -11,8 +11,22 @@ char current[]="1.0.7-IL2CPP-p112", stock[]="1.0.7-IL2CPP-p11";
 char older[]="1.0.6-IL2CPP-p11", other[]="1.0.7-IL2CPP-p111";
 char key[]="vp_version", openKey[]="vp_open";
 int browse{},quick{},filters{};
+int wrapped{},unrelated{};
+struct Batch {int pass; O done;};
+Batch manualBatch{0,&browse},otherBatch{0,&quick};
+int offset(O object,const char* name) {
+    if((object==&manualBatch || object==&otherBatch) && !std::strcmp(name,"pass"))
+        return int(offsetof(Batch,pass));
+    return -1;
+}
 O fakeVersion(O) {return current;}
 O field(O object,const char* name) {
+    if(!std::strcmp(name,"m_target")) {
+        if(object==&wrapped) return &manualBatch;
+        if(object==&unrelated) return &otherBatch;
+    }
+    if(!std::strcmp(name,"done") && (object==&manualBatch || object==&otherBatch))
+        return static_cast<Batch*>(object)->done;
     if(!std::strcmp(name,"done")) return object;
     if(!std::strcmp(name,"method_ptr") && object==&browse) return fn<O>(addr::OnlineRoom_BrowseCallback);
     return nullptr;
@@ -77,6 +91,28 @@ void test() {
     onResults(&quick,5,false,nullptr);
     assert(isUnmodded(1)); // A separate automatic query cannot clear menu state.
     assert(!recordVersion(1,current) && !isUnmodded(1));
+    filters=0;
+    onRequest(&wrapped,nullptr,nullptr);
+    assert(filters==3);
+    onRequest(&unrelated,nullptr,nullptr);
+    assert(filters==7);
+    stockRooms.insert(800);
+    results=[](O closure,int,bool,O) {
+        if(closure==&wrapped) {
+            assert(discovery::active.phase==Phase::results);
+            recordVersion(100+manualBatch.pass,stock);
+        } else assert(discovery::active.phase==Phase::normal);
+    };
+    for(int pass=0;pass<3;++pass) {
+        manualBatch.pass=pass;
+        onResults(&wrapped,1,false,nullptr);
+        onResults(&unrelated,1,false,nullptr);
+        assert(!isUnmodded(800));
+        for(int i=0;i<=pass;++i) assert(isUnmodded(100+i));
+    }
+    manualBatch.pass=0;
+    onResults(&wrapped,1,false,nullptr);
+    assert(isUnmodded(100) && !isUnmodded(101) && !isUnmodded(102));
     puts("Manual Steam browser, isolated stock listings and mod-only Quick Play passed.");
 }
 }

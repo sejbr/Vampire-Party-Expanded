@@ -3,13 +3,16 @@
 
 namespace vp {
 namespace {
-// MatchHud and MatchHudUi in Steam build 27531002.
-constexpr int handDevice = 0x20, handPos = 0x28, handPlaced = 0x30;
-constexpr int handModels = 0x38, lastLevels = 0x58, hudUi = 0x98;
+// References follow the named fields resolved at startup, including builds
+// where the HUD's leave prompt shifted the level array, UI and simulation.
+const int &handDevice=addr::MatchHud_handDevice, &handPos=addr::MatchHud_handPos;
+const int &handPlaced=addr::MatchHud_handPlaced, &handModels=addr::MatchHud_handModels;
+const int &lastLevels=addr::MatchHud_lastLevels, &hudUi=addr::MatchHud_ui;
+const int &boundSim=addr::MatchHud_boundSim;
 constexpr int tally = 0x78, results = 0x80, cursors = 0x98;
 constexpr int tallyRows = 0x70, gains = 0x80, resultRows = 0x50;
 constexpr int platePool = 0xA8, poolItems = 0x20, portraitImage = 0x58;
-constexpr int boundSim = 0xC8, teamMode = 0x244, fighterSlot = 0x10;
+constexpr int teamMode = 0x244, fighterSlot = 0x10;
 
 int playerCount(O sim) {
     // MatchSim.get_PlayerSlots excludes the optional guest fighter.

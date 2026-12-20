@@ -6,9 +6,20 @@ namespace vp::discovery {
 // A manual Browse request and Quick Play use the same SteamRooms.Discover
 // machinery. The delegate attached to that particular request distinguishes
 // them, including when a queued request starts after the menu has changed.
-inline bool manualBrowse(O request) {
+enum class Search { automatic, first, continued };
+inline Search searchKind(O request) {
     O done=field(request,"done");
-    return done && field(done,"method_ptr")==fn<O>(addr::OnlineRoom_BrowseCallback);
+    if(!done) return Search::automatic;
+    O callback=fn<O>(addr::OnlineRoom_BrowseCallback);
+    if(field(done,"method_ptr")==callback) return Search::first;
+    // BrowseSearch can now accumulate several batches before invoking the
+    // final delegate. A Quick Play callback must never widen its filters.
+    O target=field(done,"m_target");
+    const int pass=target?offset(target,"pass"):-1;
+    if(pass<0) return Search::automatic;
+    O finalCallback=field(target,"done");
+    if(!finalCallback || field(finalCallback,"method_ptr")!=callback) return Search::automatic;
+    return at<int>(target,pass)>0 ? Search::continued : Search::first;
 }
 
 inline std::string modVersion() {
@@ -63,7 +74,7 @@ using ReadWithFull=O(*)(O,uint64_t,O,uint64_t,int,O,int,O,bool,O);
 inline ReadWithFull readWithFull;
 
 inline void onRequest(O closure,O finish,O method) {
-    Scope scope(manualBrowse(closure)?Phase::request:Phase::normal);
+    Scope scope(searchKind(closure)!=Search::automatic?Phase::request:Phase::normal);
     log("Searching public rooms (%s)",active.phase==Phase::request?"Browse":"Quick Play");
     request(closure,finish,method);
 }
@@ -78,8 +89,9 @@ inline void onFilter(O key,O value,int comparison,O method) {
     filter(key,value,comparison,method);
 }
 inline void onResults(O closure,int count,bool failed,O method) {
-    const bool browsing=manualBrowse(closure);
-    if(browsing && !failed) clear();
+    const auto kind=searchKind(closure);
+    const bool browsing=kind!=Search::automatic;
+    if(kind==Search::first && !failed) clear();
     Scope scope(browsing?Phase::results:Phase::normal);
     results(closure,count,failed,method);
     if(browsing) log("Browse results: %d candidates, %zu unmodded, failed=%d",count,stockRooms.size(),failed);
